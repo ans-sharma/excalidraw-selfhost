@@ -5,7 +5,7 @@
 > - **Server storage**: save drawings to your own server, open them anywhere, with auto-save
 > - **Self-hosted live collaboration**, share links and images, with no Firebase or excalidraw.com services
 > - **Export to PDF** (vector, selectable text) alongside PNG and SVG
-> - **No Excalidraw+ promotions and no third-party analytics**
+> - **No Excalidraw+ promotions and no third-party analytics**, and no AI tools (they need excalidraw.com's AI service)
 >
 > **Quick start** (Docker):
 >

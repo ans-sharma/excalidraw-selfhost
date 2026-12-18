@@ -1,9 +1,11 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import { Card } from "@excalidraw/excalidraw/components/Card";
 import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
 import { TextField } from "@excalidraw/excalidraw/components/TextField";
 import ConfirmDialog from "@excalidraw/excalidraw/components/ConfirmDialog";
 import DialogActionButton from "@excalidraw/excalidraw/components/DialogActionButton";
+import { IconButton } from "@excalidraw/excalidraw/components/IconButton";
 import {
   LoadIcon,
   pencilIcon,
@@ -761,5 +763,40 @@ export const ServerDrawingsDialog = ({
         )}
       </div>
     </Dialog>
+  );
+};
+
+// --- "Save to..." dialog card -------------------------------------------------
+
+/** Server option next to "Save to disk" in Excalidraw's "Save to..." dialog. */
+export const SaveToServerCard = ({
+  excalidrawAPI,
+  onSave,
+}: {
+  excalidrawAPI: ExcalidrawImperativeAPI;
+  onSave: () => void;
+}) => {
+  const current = useAtomValue(currentDrawingAtom);
+  const label = current ? `Save "${current.name}"` : "Save to server";
+  return (
+    <Card color="primary">
+      <div className="Card-icon">{save}</div>
+      <h2>Save to server</h2>
+      <div className="Card-details">
+        Keep it on your server and open it from any device. It auto-saves after
+        the first save.
+      </div>
+      <IconButton
+        className="Card-button"
+        type="button"
+        title={label}
+        aria-label={label}
+        showAriaLabel={true}
+        onClick={() => {
+          excalidrawAPI.updateScene({ appState: { openDialog: null } });
+          onSave();
+        }}
+      />
+    </Card>
   );
 };

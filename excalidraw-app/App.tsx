@@ -2,7 +2,6 @@ import {
   Excalidraw,
   LiveCollaborationTrigger,
   Region,
-  TTDDialogTrigger,
   CaptureUpdateAction,
   reconcileElements,
   useEditorInterface,
@@ -98,6 +97,7 @@ import Collab, {
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import {
+  SaveToServerCard,
   ServerDrawingsDialog,
   currentDrawingAtom,
   serverDrawingsDialogAtom,
@@ -140,7 +140,6 @@ import DebugCanvas, {
   loadSavedDebugState,
 } from "./components/DebugCanvas";
 import { useSimulatedCollaborators } from "./debugCollaborators";
-import { AIComponents } from "./components/AI";
 import { fontProviders } from "./data/googleFonts";
 
 import "./index.scss";
@@ -924,6 +923,9 @@ const ExcalidrawWrapper = () => {
       })}
     >
       <Excalidraw
+        // AI features need excalidraw.com's AI backend, which a self-hosted
+        // copy can't use
+        aiEnabled={false}
         fontProviders={fontProviders}
         viewportStatusFrame={viewportStatusFrame}
         userToFollow={userToFollow}
@@ -936,7 +938,16 @@ const ExcalidrawWrapper = () => {
           canvasActions: {
             toggleTheme: true,
             export: {
-              onExportToBackend,
+              // "Export to Link" lives in the Share dialog; offer the server
+              // here instead, next to "Save to disk"
+              renderCustomUI: excalidrawAPI
+                ? () => (
+                    <SaveToServerCard
+                      excalidrawAPI={excalidrawAPI}
+                      onSave={saveToServer}
+                    />
+                  )
+                : undefined,
             },
           },
         }}
@@ -1015,9 +1026,7 @@ const ExcalidrawWrapper = () => {
           <OverwriteConfirmDialog.Actions.SaveToDisk />
         </OverwriteConfirmDialog>
         <AppFooter onChange={() => excalidrawAPI?.refresh()} />
-        {excalidrawAPI && <AIComponents excalidrawAPI={excalidrawAPI} />}
 
-        <TTDDialogTrigger />
         {isCollaborating && isOffline && (
           <div className="alertalert--warning">
             {t("alerts.collabOfflineWarning")}

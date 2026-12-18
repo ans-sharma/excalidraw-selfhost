@@ -8,6 +8,7 @@ Run your own Excalidraw with:
 - **Per-user drawings** when the site sits behind a login such as Cloudflare Access with Google
 - **Export to PDF**: vector PDF with selectable text, next to PNG and SVG
 - **No Excalidraw+ promotions and no third-party analytics**
+- **No features that need excalidraw.com**: the AI tools (text to diagram, wireframe to code) are removed; Mermaid to Excalidraw still works because it runs in your browser
 
 ## Contents
 
@@ -187,7 +188,7 @@ To keep a collaborative drawing, use **Save to server** while you're in the sess
 
 ### Files on your computer
 
-**Open**, **Save to…** and **Export image…** in the menu work as in normal Excalidraw. Your browser also keeps its own copy of the canvas, so reloading the page never loses work.
+**Open**, **Save to…** and **Export image…** in the menu work as in normal Excalidraw. **Save to…** offers **Save to disk** and **Save to server**; read-only links live in the **Share** dialog. Your browser also keeps its own copy of the canvas, so reloading the page never loses work.
 
 ### Export to PDF
 

@@ -4,7 +4,7 @@ import {
   pdfIcon,
   save,
 } from "@excalidraw/excalidraw/components/icons";
-import { MainMenu } from "@excalidraw/excalidraw/index";
+import { MainMenu, useEditorInterface } from "@excalidraw/excalidraw/index";
 import React from "react";
 
 import { isDevEnv } from "@excalidraw/common";
@@ -27,6 +27,8 @@ export const AppMainMenu: React.FC<{
   currentServerDrawing: string | null;
   onExportPdf: () => void;
 }> = React.memo((props) => {
+  // the Share button (top right) covers this, except on phones where it's hidden
+  const isPhone = useEditorInterface().formFactor === "phone";
   return (
     <MainMenu>
       <MainMenu.Item icon={LoadIcon} onSelect={props.onServerOpen}>
@@ -50,7 +52,7 @@ export const AppMainMenu: React.FC<{
       <MainMenu.Item icon={pdfIcon} onSelect={props.onExportPdf}>
         Export as PDF…
       </MainMenu.Item>
-      {props.isCollabEnabled && (
+      {props.isCollabEnabled && isPhone && (
         <MainMenu.DefaultItems.LiveCollaborationTrigger
           isCollaborating={props.isCollaborating}
           onSelect={() => props.onCollabDialogOpen()}
