@@ -1,6 +1,7 @@
 import {
   eyeIcon,
   LoadIcon,
+  pdfIcon,
   save,
 } from "@excalidraw/excalidraw/components/icons";
 import { MainMenu } from "@excalidraw/excalidraw/index";
@@ -24,6 +25,7 @@ export const AppMainMenu: React.FC<{
   onServerSaveAs: () => void;
   onServerOpen: () => void;
   currentServerDrawing: string | null;
+  onExportPdf: () => void;
 }> = React.memo((props) => {
   return (
     <MainMenu>
@@ -45,6 +47,9 @@ export const AppMainMenu: React.FC<{
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />
       <MainMenu.DefaultItems.SaveAsImage />
+      <MainMenu.Item icon={pdfIcon} onSelect={props.onExportPdf}>
+        Export as PDF…
+      </MainMenu.Item>
       {props.isCollabEnabled && (
         <MainMenu.DefaultItems.LiveCollaborationTrigger
           isCollaborating={props.isCollaborating}

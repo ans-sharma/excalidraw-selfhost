@@ -993,6 +993,14 @@ const ExcalidrawWrapper = () => {
             setServerDrawingsDialog({ isOpen: true, mode: "open" })
           }
           currentServerDrawing={currentServerDrawing?.name ?? null}
+          onExportPdf={() =>
+            excalidrawAPI?.updateScene({
+              appState: {
+                exportFileType: "pdf",
+                openDialog: { name: "imageExport" },
+              },
+            })
+          }
         />
         <ServerDrawingsDialog excalidrawAPI={excalidrawAPI} />
         <AppWelcomeScreen

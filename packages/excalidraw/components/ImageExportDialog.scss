@@ -466,6 +466,13 @@ $phone-landscape: "(orientation: landscape) and (max-height: 499px)";
       }
     }
 
+    &__hint {
+      margin: 0.75rem 0 0;
+      font-size: 0.8125rem;
+      line-height: 1.4;
+      color: var(--ImageExportModal-muted);
+    }
+
     &__switches {
       @mixin columns {
         display: grid;

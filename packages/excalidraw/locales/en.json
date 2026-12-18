@@ -588,11 +588,14 @@
       "exportToPng": "Export to PNG",
       "exportToSvg": "Export to SVG",
       "copyPngToClipboard": "Copy PNG to clipboard",
-      "copySvgToClipboard": "Copy SVG to clipboard"
+      "copySvgToClipboard": "Copy SVG to clipboard",
+      "exportToPdf": "Open the print dialog to save as PDF"
     },
     "button": {
-      "download": "Download {{type}}"
+      "download": "Download {{type}}",
+      "savePdf": "Save as PDF"
     },
+    "pdfHint": "Choose \"Save as PDF\" in the print dialog. Text stays sharp and selectable.",
     "hint": {
       "embedScene": "Import the file later to edit the drawing"
     }

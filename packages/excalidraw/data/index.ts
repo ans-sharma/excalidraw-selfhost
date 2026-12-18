@@ -39,6 +39,7 @@ import { isPngSizeSupported } from "../scene/tiledPng";
 
 import { fileSave, stoppableFileSave } from "./filesystem";
 import { encodePngMetadata } from "./image";
+import { printSvgAsPdf } from "./pdf";
 import { serializeAsJSON } from "./json";
 
 import type { FontResolvers } from "../fonts";
@@ -150,6 +151,22 @@ export const exportCanvas = async (
     exportingFrame,
     fontResolvers,
   };
+
+  if (type === "pdf") {
+    const svg = await exportScene({
+      type: "svg",
+      data: { elements, appState, files },
+      config: {
+        ...config,
+        // vector output: scale only changes the page size, so keep it 1:1
+        scale: 1,
+        embedScene: false,
+        environment: renderEnvironment,
+      },
+    });
+    await printSvgAsPdf(svg, name);
+    return;
+  }
 
   if (type === "svg" || type === "clipboard-svg") {
     const svgPromise = exportScene({

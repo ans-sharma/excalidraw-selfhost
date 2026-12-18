@@ -43,6 +43,7 @@ import {
   DeviceDesktopIcon,
   downloadIcon,
   ImageIcon,
+  pdfIcon,
   vectorIcon,
 } from "./icons";
 import { Dialog } from "./Dialog";
@@ -64,6 +65,7 @@ import type { AppClassProperties, BinaryFiles, UIAppState } from "../types";
 const FILE_TYPES = [
   { value: "png", name: "PNG", icon: ImageIcon },
   { value: "svg", name: "SVG", icon: vectorIcon },
+  { value: "pdf", name: "PDF", icon: pdfIcon },
 ] as const;
 
 const useDeviceExportScale = (ownerWindow: Window | null | undefined) => {
@@ -514,14 +516,17 @@ const ImageExportModal = ({
             {t("imageExportDialog.backgroundExport")}
           </button>
         )}
-        {!renderError && exportDimensions && exportedElements.length > 0 && (
-          <div
-            className="ImageExportModal__preview__dimensions"
-            data-testid="image-export-dimensions"
-          >
-            {`${exportDimensions.width} \u00d7 ${exportDimensions.height} px`}
-          </div>
-        )}
+        {!renderError &&
+          fileType !== "pdf" &&
+          exportDimensions &&
+          exportedElements.length > 0 && (
+            <div
+              className="ImageExportModal__preview__dimensions"
+              data-testid="image-export-dimensions"
+            >
+              {`${exportDimensions.width} \u00d7 ${exportDimensions.height} px`}
+            </div>
+          )}
       </div>
       <div className="ImageExportModal__settings">
         {!nativeFileSystemSupported && (
@@ -547,35 +552,41 @@ const ImageExportModal = ({
             </span>
           </label>
         )}
-        <div className="ImageExportModal__scale">
-          <div className="ImageExportModal__label">
-            {t("imageExportDialog.label.scale")}
-            {deviceExportScale !== null && (
-              <small>
-                {t("imageExportDialog.label.scaleMatchesDisplay", {
-                  scale: deviceExportScale,
-                })}
-              </small>
-            )}
+        {fileType === "png" && (
+          <div className="ImageExportModal__scale">
+            <div className="ImageExportModal__label">
+              {t("imageExportDialog.label.scale")}
+              {deviceExportScale !== null && (
+                <small>
+                  {t("imageExportDialog.label.scaleMatchesDisplay", {
+                    scale: deviceExportScale,
+                  })}
+                </small>
+              )}
+            </div>
+            <RadioGroup
+              name="exportScale"
+              value={exportScale}
+              onChange={(scale) => {
+                setExportScale(scale);
+                actionManager.executeAction(
+                  actionChangeExportScale,
+                  "ui",
+                  scale,
+                );
+              }}
+              choices={exportScaleChoices.map((scale) => ({
+                value: scale,
+                label: (
+                  <>
+                    {scale === deviceExportScale && DeviceDesktopIcon}
+                    {`${scale}\u00d7`}
+                  </>
+                ),
+              }))}
+            />
           </div>
-          <RadioGroup
-            name="exportScale"
-            value={exportScale}
-            onChange={(scale) => {
-              setExportScale(scale);
-              actionManager.executeAction(actionChangeExportScale, "ui", scale);
-            }}
-            choices={exportScaleChoices.map((scale) => ({
-              value: scale,
-              label: (
-                <>
-                  {scale === deviceExportScale && DeviceDesktopIcon}
-                  {`${scale}\u00d7`}
-                </>
-              ),
-            }))}
-          />
-        </div>
+        )}
         <div className="ImageExportModal__switches">
           {hasSelection && (
             <ExportSetting
@@ -610,27 +621,46 @@ const ImageExportModal = ({
               );
             }}
           />
-          <ExportSetting
-            label={t("imageExportDialog.label.embedScene")}
-            hint={t("imageExportDialog.hint.embedScene")}
-            name="exportEmbedSwitch"
-            checked={embedScene}
-            onChange={(checked) => {
-              setEmbedScene(checked);
-              actionManager.executeAction(
-                actionChangeExportEmbedScene,
-                "ui",
-                checked,
-              );
-            }}
-          />
+          {fileType !== "pdf" && (
+            <ExportSetting
+              label={t("imageExportDialog.label.embedScene")}
+              hint={t("imageExportDialog.hint.embedScene")}
+              name="exportEmbedSwitch"
+              checked={embedScene}
+              onChange={(checked) => {
+                setEmbedScene(checked);
+                actionManager.executeAction(
+                  actionChangeExportEmbedScene,
+                  "ui",
+                  checked,
+                );
+              }}
+            />
+          )}
         </div>
+        {fileType === "pdf" && (
+          <p className="ImageExportModal__hint">
+            {t("imageExportDialog.pdfHint")}
+          </p>
+        )}
       </div>
       <div className="ImageExportModal__buttons">
         {fileType === "png" ? (
           <PngExportButton
             onExport={() => void exportPng(EXPORT_IMAGE_TYPES.png)}
           />
+        ) : fileType === "pdf" ? (
+          <FilledButton
+            label={t("imageExportDialog.title.exportToPdf")}
+            onClick={() =>
+              onExportImage(EXPORT_IMAGE_TYPES.pdf, exportedElements, {
+                exportingFrame,
+              })
+            }
+            icon={pdfIcon}
+          >
+            {t("imageExportDialog.button.savePdf")}
+          </FilledButton>
         ) : (
           <FilledButton
             label={t("imageExportDialog.title.exportToSvg")}
@@ -644,25 +674,28 @@ const ImageExportModal = ({
             {t("imageExportDialog.button.download", { type: "SVG" })}
           </FilledButton>
         )}
-        {(fileType === "svg" || probablySupportsClipboardBlob || isFirefox) && (
-          <FilledButton
-            className="ImageExportModal__copy"
-            label={t(
-              fileType === "svg"
-                ? "imageExportDialog.title.copySvgToClipboard"
-                : "imageExportDialog.title.copyPngToClipboard",
-            )}
-            status={copyStatus}
-            onClick={
-              fileType === "svg"
-                ? () => copyImage("clipboard-svg", { exportingFrame })
-                : () => exportPng("clipboard")
-            }
-            icon={copyIcon}
-          >
-            {t("labels.copy")}
-          </FilledButton>
-        )}
+        {fileType !== "pdf" &&
+          (fileType === "svg" ||
+            probablySupportsClipboardBlob ||
+            isFirefox) && (
+            <FilledButton
+              className="ImageExportModal__copy"
+              label={t(
+                fileType === "svg"
+                  ? "imageExportDialog.title.copySvgToClipboard"
+                  : "imageExportDialog.title.copyPngToClipboard",
+              )}
+              status={copyStatus}
+              onClick={
+                fileType === "svg"
+                  ? () => copyImage("clipboard-svg", { exportingFrame })
+                  : () => exportPng("clipboard")
+              }
+              icon={copyIcon}
+            >
+              {t("labels.copy")}
+            </FilledButton>
+          )}
       </div>
     </div>
   );

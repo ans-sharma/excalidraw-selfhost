@@ -6,6 +6,7 @@ Run your own Excalidraw with:
 - **Live collaboration** through your own collaboration server
 - **Share links and images** stored on your server, with no Firebase or excalidraw.com services
 - **Per-user drawings** when the site sits behind a login such as Cloudflare Access with Google
+- **Export to PDF**: vector PDF with selectable text, next to PNG and SVG
 - **No Excalidraw+ promotions and no third-party analytics**
 
 ## Contents
@@ -153,7 +154,7 @@ Everything is in the **☰ menu** (top left):
 
 | Menu item | What it does |
 | --- | --- |
-| **Open from server…** | Lists your saved drawings, newest first. Click one to open it; use **Rename** or the 🗑 icon to manage it. |
+| **Open from server…** | Lists your saved drawings, newest first. Click one to open it. Hover over a drawing to rename (✏️) or delete (🗑) it. |
 | **Save to server** | Asks for a name and saves the canvas as a new drawing. |
 | **Save "‹name›"** | Shown once a drawing is open: saves over it straight away. |
 | **Save to server as…** | Saves a copy under a new name, or lets you pick an existing drawing to overwrite. |
@@ -187,6 +188,12 @@ To keep a collaborative drawing, use **Save to server** while you're in the sess
 ### Files on your computer
 
 **Open**, **Save to…** and **Export image…** in the menu work as in normal Excalidraw. Your browser also keeps its own copy of the canvas, so reloading the page never loses work.
+
+### Export to PDF
+
+**☰ menu → Export as PDF…** (or **Export image…** → **PDF**) opens the export dialog with PDF selected. Pick the options you want (background, dark mode, only the selected shapes), click **Save as PDF**, then choose **Save as PDF** as the destination in your browser's print dialog.
+
+The drawing fills exactly one page sized to fit it. The PDF is vector: it stays sharp when zoomed, text can be selected and searched, and the hand-drawn fonts are embedded. The file is named after the drawing. To export a single frame, select it first and turn on **Only selected**.
 
 ## Data, backups and restore
 
