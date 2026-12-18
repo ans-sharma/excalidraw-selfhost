@@ -6,6 +6,8 @@
 //   - Firebase Firestore   -> /api/scenes/:roomId           (collab room snapshots)
 // and adds a personal drawings store:
 //   - /api/drawings[/:id]  (per user, keyed on the Cloudflare Access email)
+// and personal access tokens for the optional MCP server:
+//   - /api/mcp-tokens[/:id]  (each user creates and revokes their own)
 //
 // No dependencies; everything lives on disk under DATA_DIR.
 
@@ -124,12 +126,142 @@ const withLock = async (key, fn) => {
 
 // --- users -------------------------------------------------------------------
 
-const getUser = (req) => {
+const MCP_TOKEN_HEADER = "x-mcp-token";
+
+const getUser = async (req) => {
+  // Sent only by the MCP container, which talks to this server directly.
+  // nginx removes the header from requests coming from outside.
+  const token = req.headers[MCP_TOKEN_HEADER];
+  if (typeof token === "string" && token) {
+    const user = await userForMcpToken(token);
+    if (!user) {
+      throw new HttpError(401, "invalid or revoked token");
+    }
+    return user;
+  }
   // Set by Cloudflare Access on every request that passed the login policy.
   const email = req.headers["cf-access-authenticated-user-email"];
   return (
     (typeof email === "string" && email.trim().toLowerCase()) || DEFAULT_USER
   );
+};
+
+// --- MCP tokens --------------------------------------------------------------
+//
+// Stored hashed in DATA_DIR/mcp-tokens.json:
+//   { [sha256 of token]: { id, user, name, createdAt, lastUsedAt } }
+// The token itself is shown once, when it's created.
+
+const TOKENS_FILE = () => path.join(DATA_DIR, "mcp-tokens.json");
+const MAX_TOKENS_PER_USER = 20;
+const TOKEN_PREFIX = "exmcp_";
+
+const hashToken = (token) =>
+  crypto.createHash("sha256").update(token).digest("hex");
+
+let tokensCache = null;
+const readTokens = async () => {
+  if (!tokensCache) {
+    const data = await readFileOrNull(TOKENS_FILE());
+    tokensCache = data ? JSON.parse(data.toString("utf8")) : {};
+  }
+  return tokensCache;
+};
+const writeTokens = async (tokens) => {
+  tokensCache = tokens;
+  await writeFileAtomic(TOKENS_FILE(), JSON.stringify(tokens, null, 2));
+};
+
+const userForMcpToken = async (token) => {
+  if (!token.startsWith(TOKEN_PREFIX) || token.length > 200) {
+    return null;
+  }
+  const hash = hashToken(token);
+  const entry = (await readTokens())[hash];
+  if (!entry) {
+    return null;
+  }
+  // record use, at most every 5 minutes
+  if (Date.now() - (entry.lastUsedAt || 0) > 5 * 60 * 1000) {
+    await withLock("mcp-tokens", async () => {
+      const tokens = await readTokens();
+      if (tokens[hash]) {
+        tokens[hash].lastUsedAt = Date.now();
+        await writeTokens(tokens);
+      }
+    });
+  }
+  return entry.user;
+};
+
+const publicToken = ({ id, name, createdAt, lastUsedAt }) => ({
+  id,
+  name,
+  createdAt,
+  lastUsedAt: lastUsedAt || null,
+});
+
+const handleMcpTokens = async (req, res, parts) => {
+  if (req.headers[MCP_TOKEN_HEADER]) {
+    // a token can't be used to create or list tokens
+    throw new HttpError(403, "sign in to manage tokens");
+  }
+  const user = await getUser(req);
+  const mine = (tokens) =>
+    Object.values(tokens).filter((entry) => entry.user === user);
+
+  if (parts.length === 0 && req.method === "GET") {
+    const tokens = mine(await readTokens())
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map(publicToken);
+    return send(res, 200, { user, tokens });
+  }
+
+  if (parts.length === 0 && req.method === "POST") {
+    const body = await readJson(req);
+    const name =
+      typeof body.name === "string" && body.name.trim()
+        ? body.name.trim().slice(0, 100)
+        : "Token";
+    const token = TOKEN_PREFIX + crypto.randomBytes(32).toString("base64url");
+    const entry = {
+      id: newId(),
+      user,
+      name,
+      createdAt: Date.now(),
+      lastUsedAt: null,
+    };
+    await withLock("mcp-tokens", async () => {
+      const tokens = { ...(await readTokens()) };
+      if (mine(tokens).length >= MAX_TOKENS_PER_USER) {
+        throw new HttpError(
+          400,
+          `at most ${MAX_TOKENS_PER_USER} tokens; revoke one first`,
+        );
+      }
+      tokens[hashToken(token)] = entry;
+      await writeTokens(tokens);
+    });
+    return send(res, 201, { ...publicToken(entry), token });
+  }
+
+  if (parts.length === 1 && req.method === "DELETE") {
+    const id = segment(parts[0]);
+    await withLock("mcp-tokens", async () => {
+      const tokens = { ...(await readTokens()) };
+      const hash = Object.keys(tokens).find(
+        (key) => tokens[key].id === id && tokens[key].user === user,
+      );
+      if (!hash) {
+        throw new HttpError(404, "token not found");
+      }
+      delete tokens[hash];
+      await writeTokens(tokens);
+    });
+    return send(res, 200, { ok: true });
+  }
+
+  throw new HttpError(405, "method not allowed");
 };
 
 const userDir = (user) =>
@@ -255,7 +387,7 @@ const cleanName = (name) => {
 };
 
 const handleDrawings = async (req, res, parts, query) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   const dir = userDir(user);
 
   if (parts.length === 0) {
@@ -386,7 +518,7 @@ const server = http.createServer(async (req, res) => {
       case "health":
         return send(res, 200, { ok: true });
       case "me":
-        return send(res, 200, { user: getUser(req) });
+        return send(res, 200, { user: await getUser(req) });
       case "v2":
         return await handleShareLinks(req, res, rest);
       case "files":
@@ -395,6 +527,8 @@ const server = http.createServer(async (req, res) => {
         return await handleScenes(req, res, rest);
       case "drawings":
         return await handleDrawings(req, res, rest, url.searchParams);
+      case "mcp-tokens":
+        return await handleMcpTokens(req, res, rest);
       default:
         throw new HttpError(404, "not found");
     }

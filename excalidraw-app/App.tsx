@@ -97,6 +97,11 @@ import Collab, {
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import {
+  McpTokensDialog,
+  mcpDialogAtom,
+  useMcpEnabled,
+} from "./components/McpTokens";
+import {
   SaveToServerCard,
   ServerConflictDialog,
   ServerDrawingsDialog,
@@ -407,6 +412,8 @@ const ExcalidrawWrapper = () => {
   const [, setShareDialogState] = useAtom(shareDialogStateAtom);
   const [, setServerDrawingsDialog] = useAtom(serverDrawingsDialogAtom);
   const [currentServerDrawing] = useAtom(currentDrawingAtom);
+  const [, setMcpDialogOpen] = useAtom(mcpDialogAtom);
+  const mcpEnabled = useMcpEnabled();
   const saveToServer = useSaveToServer(excalidrawAPI);
   const newDrawing = useNewDrawing(excalidrawAPI);
   useServerAutoSave(excalidrawAPI);
@@ -1008,6 +1015,7 @@ const ExcalidrawWrapper = () => {
           }
           currentServerDrawing={currentServerDrawing?.name ?? null}
           onNewDrawing={newDrawing}
+          onMcpOpen={mcpEnabled ? () => setMcpDialogOpen(true) : null}
           onExportPdf={() =>
             excalidrawAPI?.updateScene({
               appState: {
@@ -1019,6 +1027,7 @@ const ExcalidrawWrapper = () => {
         />
         <ServerDrawingsDialog excalidrawAPI={excalidrawAPI} />
         <ServerConflictDialog excalidrawAPI={excalidrawAPI} />
+        <McpTokensDialog />
         <AppWelcomeScreen
           onCollabDialogOpen={onCollabDialogOpen}
           isCollabEnabled={isCollabAvailable}

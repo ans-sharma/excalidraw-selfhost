@@ -42,10 +42,8 @@ services:
     profiles: ["mcp"]
     restart: unless-stopped
     environment:
-      # required secret agents send as "Authorization: Bearer <token>"
-      MCP_TOKEN: ${MCP_TOKEN:-}
-      # whose drawings agents work on: your login email (empty = "local")
-      MCP_USER: ${MCP_USER:-}
+      # agents send a personal token, created in the app, as
+      # "Authorization: Bearer <token>"; it opens only its user's drawings
       PUBLIC_URL: ${PUBLIC_URL:-}
       STORAGE_URL: http://storage:8787
     depends_on:

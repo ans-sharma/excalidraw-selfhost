@@ -77,7 +77,10 @@ const writeCurrent = (current: CurrentDrawing) => {
 
 export const currentDrawingAtom = atom<CurrentDrawing>(readCurrent());
 
-const request = async <T,>(url: string, init?: RequestInit): Promise<T> => {
+export const request = async <T,>(
+  url: string,
+  init?: RequestInit,
+): Promise<T> => {
   const response = await fetch(url, {
     credentials: "same-origin",
     cache: "no-store",
@@ -642,7 +645,7 @@ export const useSaveToServer = (api: ExcalidrawImperativeAPI | null) => {
   }, [api, current, setCurrent, setDialog, setConflict]);
 };
 
-const formatDate = (ts: number) =>
+export const formatDate = (ts: number) =>
   new Date(ts).toLocaleString(undefined, {
     dateStyle: "medium",
     timeStyle: "short",

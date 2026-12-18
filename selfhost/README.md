@@ -227,8 +227,6 @@ An optional fourth container, `mcp`, runs a [Model Context Protocol](https://mod
 
    ```sh
    COMPOSE_PROFILES=mcp
-   MCP_TOKEN=<output of: openssl rand -hex 32>
-   MCP_USER=you@example.com   # the email you log in with
    ```
 
 2. Start it:
@@ -237,7 +235,9 @@ An optional fourth container, `mcp`, runs a [Model Context Protocol](https://mod
    docker compose -f selfhost/docker-compose.yml up -d --build
    ```
 
-`MCP_USER` decides whose drawings agents see and change: use the same email you sign in with, so the agent's drawings appear in your list. Leave it empty if the site has no login (the user is then `local`).
+3. In the app, open **☰ menu → AI agents (MCP)…** (the item only appears while the server is on), name a token, for example "Claude Code on my laptop", and click **Create token**. Copy the token straight away: it's shown only once. The dialog also gives you the server URL and a ready-made `claude mcp add` command.
+
+Every user creates their own tokens the same way, while signed in.
 
 ### Turn it off
 
@@ -247,22 +247,35 @@ Remove (or comment out) `COMPOSE_PROFILES=mcp` in `selfhost/.env`, then remove t
 docker compose -f selfhost/docker-compose.yml rm -sf mcp
 ```
 
+Tokens are kept, so they work again when you turn it back on.
+
 ### How agents are authenticated
 
-Every request to `/mcp` must carry the token from `MCP_TOKEN`:
+Agents send a personal token with every request:
 
 ```
-Authorization: Bearer <MCP_TOKEN>
+Authorization: Bearer exmcp_...
 ```
 
-Requests without it, or with a wrong one, get `401`. The server refuses to start if `MCP_TOKEN` is missing or shorter than 32 characters. The token gives full access to `MCP_USER`'s drawings, so treat it like a password. To revoke it, change `MCP_TOKEN` and run `docker compose ... up -d` again.
+- **A token opens only its creator's drawings.** The storage server maps each token to the user who created it, and the MCP server never chooses a user itself. Another user's drawing ids just answer "not found".
+- **Tokens are created and revoked in the app**, by the signed-in user. A token can't be used to create more tokens or to see the token list.
+- **Only a hash is stored**, in `selfhost/data/mcp-tokens.json`. Each token is 256 random bits. The dialog shows when a token was last used, and revoking one takes effect immediately.
+- Requests without a token, or with an unknown or revoked one, get `401`.
 
-If the site is behind **Cloudflare Access**, Access checks requests before they reach the bearer token, and an agent can't do a Google login. Pick one:
+### Use it from other computers
 
-- **Service token (two locks, recommended):** in Zero Trust, **Access → Service credentials → Service Tokens → Create**. Add a policy to your application with **Action: Service Auth** and **Include → Service Token** set to it. The agent then sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers as well as the bearer token.
-- **Bypass Access for `/mcp` (one lock):** add a second Access application for `draw.example.com` with path `mcp` and a **Bypass** policy (Include → Everyone). Only the bearer token then protects `/mcp`; the rest of the site still needs the login.
+On the server itself, agents can use `http://localhost:3030/mcp`. From anywhere else they use `https://draw.example.com/mcp`. If the site is behind **Cloudflare Access**, Access stops those requests at the Google login, which an agent can't complete. Let `/mcp` through once, in the [Zero Trust dashboard](https://one.dash.cloudflare.com/):
 
-The agent never sees your Google login. It acts as `MCP_USER` because the MCP container talks to the storage server directly inside Docker, not through Access.
+1. Go to **Access → Applications → Add an application → Self-hosted**.
+2. Name it "Excalidraw MCP", with domain `draw.example.com` and path `mcp`.
+3. Add a policy with **Action: Bypass**, **Include → Everyone**.
+4. Save. A more specific path wins, so the rest of the site still needs the login.
+
+The personal tokens then protect `/mcp`. Each user's agent can reach only that user's drawings, and only for as long as the token isn't revoked.
+
+> [!TIP]
+>
+> For two locks instead of one (only you use the MCP), use an Access **service token** rather than a bypass: **Access → Service credentials → Service Tokens → Create**, then add a **Service Auth** policy for it to the `mcp` application. Your agent sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers as well as its bearer token.
 
 > [!NOTE]
 >
@@ -270,21 +283,14 @@ The agent never sees your Google login. It acts as `MCP_USER` because the MCP co
 
 ### Connect an agent
 
-**Claude Code**, on the server itself:
-
-```sh
-claude mcp add --transport http excalidraw http://localhost:3030/mcp \
-  --header "Authorization: Bearer $MCP_TOKEN"
-```
-
-**Claude Code**, from anywhere, with an Access service token:
+**Claude Code:** copy the command from the dialog, or:
 
 ```sh
 claude mcp add --transport http excalidraw https://draw.example.com/mcp \
-  --header "Authorization: Bearer $MCP_TOKEN" \
-  --header "CF-Access-Client-Id: $CF_ID" \
-  --header "CF-Access-Client-Secret: $CF_SECRET"
+  --header "Authorization: Bearer exmcp_..."
 ```
+
+Add `--scope user` to use it in every project. On the server itself you can use `http://localhost:3030/mcp` instead.
 
 **Claude Desktop** and other clients that only run local (stdio) servers: bridge with [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) in the client's config:
 
@@ -300,7 +306,7 @@ claude mcp add --transport http excalidraw https://draw.example.com/mcp \
         "--header",
         "Authorization:${AUTH_HEADER}"
       ],
-      "env": { "AUTH_HEADER": "Bearer <MCP_TOKEN>" }
+      "env": { "AUTH_HEADER": "Bearer exmcp_..." }
     }
   }
 }
@@ -384,8 +390,6 @@ Your data in `selfhost/data/` is untouched by updates and rebuilds.
 | `PUBLIC_URL` | _(required)_ | Full address the app is opened at, e.g. `https://draw.example.com`. Built into the app. |
 | `PORT` | `3030` | Port on `127.0.0.1` where `web` is published. |
 | `COMPOSE_PROFILES` | _(empty)_ | `mcp` turns on the [MCP server](#let-ai-agents-draw-mcp-optional). |
-| `MCP_TOKEN` | _(required with `mcp`)_ | Bearer token agents must send; at least 32 characters. |
-| `MCP_USER` | _(empty = `local`)_ | Email of the user whose drawings agents work on. |
 
 Storage server, set under `storage: environment:` in `docker-compose.yml`:
 
@@ -412,9 +416,9 @@ docker compose -f selfhost/docker-compose.yml down               # stop (data is
 | The Open dialog says "Not signed in" | Requests aren't coming through Cloudflare Access, so no email header arrives. Check that the Access application covers the hostname. |
 | **Auto-save failed** / save errors | Check `docker compose ... logs storage`. If you see permission errors on `/data`, the folder must be writable by user id 1000: `sudo chown -R 1000:1000 selfhost/data`. |
 | The page still shows an old version after an update | Hard-reload with Ctrl+Shift+R (Cmd+Shift+R on Mac); the app is cached for offline use. |
-| `/mcp` says "The MCP server is turned off" | Set `COMPOSE_PROFILES=mcp` and `MCP_TOKEN` in `selfhost/.env`, then `docker compose ... up -d --build`. |
-| An agent gets `401` from `/mcp` | The `Authorization: Bearer` header is missing or doesn't match `MCP_TOKEN`. A Cloudflare login page instead means Access stopped it: see [How agents are authenticated](#how-agents-are-authenticated). |
-| The agent's drawings don't show up in your list | `MCP_USER` isn't the email you sign in with. |
+| `/mcp` says "The MCP server is turned off", or the menu has no **AI agents (MCP)** item | Set `COMPOSE_PROFILES=mcp` in `selfhost/.env`, then `docker compose ... up -d --build`. |
+| An agent gets `401` from `/mcp` | The `Authorization: Bearer` header is missing, or the token was revoked. Create a new one in **☰ → AI agents (MCP)**. |
+| An agent gets a login page or `302` from `/mcp` | Cloudflare Access stopped it: see [Use it from other computers](#use-it-from-other-computers). |
 | `web` shows "unhealthy" | `docker compose ... logs web`; the health check calls `http://127.0.0.1` inside the container. |
 
 ## Storage API
@@ -431,6 +435,9 @@ All endpoints are under `/api` and return JSON unless noted. Drawings are scoped
 | `GET /api/drawings/:id?meta=1` | Just its details (`name`, `updatedAt`, `size`, `rev`), to check for changes |
 | `PUT /api/drawings/:id` | Update it: `{ "name"?: "...", "scene"?: {...}, "baseRev"?: n }`. Each scene save bumps `rev`. With `baseRev`, a save based on an older version is refused with `409`. |
 | `DELETE /api/drawings/:id` | Delete it |
+| `GET /api/mcp-tokens` | Your MCP tokens (names and dates, never the tokens) |
+| `POST /api/mcp-tokens` | Create one: `{ "name": "..." }`. The response holds the token, once. |
+| `DELETE /api/mcp-tokens/:id` | Revoke one |
 | `GET /api/v2/:id`, `POST /api/v2/post/` | Share links, in the same format as `json.excalidraw.com` (binary) |
 | `GET/PUT /api/files/<prefix>/<id>` | Encrypted image files (binary) |
 | `GET/PUT /api/scenes/:roomId` | Encrypted collaboration-room snapshots. A `PUT` must send the `baseRev` it was based on and gets `409` if someone saved in between. |

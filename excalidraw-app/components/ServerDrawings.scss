@@ -289,3 +289,66 @@
     color: #ff8787;
   }
 }
+
+// "AI agents (MCP)" dialog, built from the rows above
+.excalidraw .McpTokens {
+  &__row {
+    cursor: default;
+  }
+
+  &__created {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: var(--border-radius-lg);
+    background-color: var(--color-surface-primary-container);
+    font-size: 0.875rem;
+  }
+
+  &__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  &__copyLabel {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-gray-60);
+  }
+
+  &__copyRow {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    border-radius: var(--border-radius-md);
+    background-color: var(--island-bg-color);
+    border: 1px solid var(--default-border-color);
+
+    code {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
+  }
+
+  &__copyButton {
+    flex: none;
+    visibility: visible;
+  }
+
+  &__note {
+    font-size: 0.75rem;
+    color: var(--color-gray-50);
+  }
+}
+
+.excalidraw .McpTokens__note code {
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,5 @@
 import {
+  brainIcon,
   eyeIcon,
   LoadIcon,
   pdfIcon,
@@ -28,6 +29,8 @@ export const AppMainMenu: React.FC<{
   currentServerDrawing: string | null;
   onExportPdf: () => void;
   onNewDrawing: () => void;
+  /** null while the optional MCP server is off */
+  onMcpOpen: (() => void) | null;
 }> = React.memo((props) => {
   // the Share button (top right) covers this, except on phones where it's hidden
   const isPhone = useEditorInterface().formFactor === "phone";
@@ -62,6 +65,11 @@ export const AppMainMenu: React.FC<{
           isCollaborating={props.isCollaborating}
           onSelect={() => props.onCollabDialogOpen()}
         />
+      )}
+      {props.onMcpOpen && (
+        <MainMenu.Item icon={brainIcon} onSelect={props.onMcpOpen}>
+          AI agents (MCP)…
+        </MainMenu.Item>
       )}
       <MainMenu.DefaultItems.CommandPalette className="highlighted" />
       <MainMenu.DefaultItems.SearchMenu />

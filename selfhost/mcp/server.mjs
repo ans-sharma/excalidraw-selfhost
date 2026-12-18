@@ -2,9 +2,10 @@
 // list, read, create and edit your drawings through the storage server.
 //
 // Optional: runs only when the "mcp" Compose profile is on. Every request
-// needs `Authorization: Bearer <MCP_TOKEN>`.
+// needs `Authorization: Bearer <token>`, with a personal token the user
+// created in the app (☰ → AI agents (MCP)). The storage server decides whose
+// drawings the token opens, so an agent only ever sees its user's drawings.
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -26,64 +27,81 @@ const STORAGE_URL = (process.env.STORAGE_URL || "http://storage:8787").replace(
   /\/$/,
   "",
 );
-const TOKEN = process.env.MCP_TOKEN || "";
-const USER = (process.env.MCP_USER || "").trim();
 const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
 const MAX_BODY = 5 * 1024 * 1024;
 
-if (TOKEN.length < 32) {
-  console.error(
-    "MCP_TOKEN must be set to a random secret of at least 32 characters.\n" +
-      "Generate one with: openssl rand -hex 32",
-  );
-  process.exit(1);
-}
-
 // --- storage client -------------------------------------------------------------
 
-const storage = async (path, init = {}) => {
-  const res = await fetch(`${STORAGE_URL}/api/drawings${path}`, {
-    ...init,
-    headers: {
-      "content-type": "application/json",
-      // act as the configured user; without it the storage server uses "local"
-      ...(USER ? { "cf-access-authenticated-user-email": USER } : {}),
-      ...init.headers,
-    },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(body.error || `storage: ${res.status}`);
-    error.status = res.status;
-    throw error;
+class StorageError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
   }
-  return body;
-};
+}
 
-/**
- * Read-modify-write with the storage server's version check, retried when
- * someone (you, in the app) saved in between, so neither side loses work.
- */
-const editDrawing = async (id, change) => {
-  for (let attempt = 0; ; attempt++) {
-    const drawing = await storage(`/${encodeURIComponent(id)}`);
-    const scene = drawing.scene ?? emptyScene();
-    const result = change(scene.elements ?? []);
-    try {
-      const saved = await storage(`/${encodeURIComponent(id)}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          scene: { ...scene, elements: result.elements },
-          baseRev: drawing.rev ?? 0,
-        }),
-      });
-      return { drawing: saved, ...result };
-    } catch (error) {
-      if (error.status !== 409 || attempt >= 4) {
-        throw error;
+/** Storage calls made with one user's token. */
+const storageClient = (token) => {
+  const storage = async (path, init = {}) => {
+    const res = await fetch(`${STORAGE_URL}/api/drawings${path}`, {
+      ...init,
+      headers: {
+        "content-type": "application/json",
+        // the storage server maps the token to its user
+        "x-mcp-token": token,
+        ...init.headers,
+      },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new StorageError(
+        res.status,
+        body.error || `storage: ${res.status}`,
+      );
+    }
+    return body;
+  };
+
+  /**
+   * Read-modify-write with the storage server's version check, retried when
+   * someone (you, in the app) saved in between, so neither side loses work.
+   */
+  const editDrawing = async (id, change) => {
+    for (let attempt = 0; ; attempt++) {
+      const drawing = await storage(`/${encodeURIComponent(id)}`);
+      const scene = drawing.scene ?? emptyScene();
+      const result = change(scene.elements ?? []);
+      try {
+        const saved = await storage(`/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            scene: { ...scene, elements: result.elements },
+            baseRev: drawing.rev ?? 0,
+          }),
+        });
+        return { drawing: saved, ...result };
+      } catch (error) {
+        if (error.status !== 409 || attempt >= 4) {
+          throw error;
+        }
       }
     }
+  };
+
+  return { storage, editDrawing };
+};
+
+/** The user a token belongs to, or null if it's unknown or revoked. */
+const userForToken = async (token) => {
+  const res = await fetch(`${STORAGE_URL}/api/me`, {
+    headers: { "x-mcp-token": token },
+  });
+  if (res.status === 401) {
+    return null;
   }
+  if (!res.ok) {
+    throw new StorageError(502, `storage: ${res.status}`);
+  }
+  return (await res.json()).user;
 };
 
 // --- tool helpers ---------------------------------------------------------------
@@ -127,6 +145,11 @@ const color = z
       ", ",
     )}`,
   );
+
+const drawingId = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,128}$/)
+  .describe("Drawing id from list_drawings");
 
 const elementSpec = z
   .object({
@@ -199,7 +222,7 @@ const INSTRUCTIONS = `Draw and edit diagrams in the user's self-hosted Excalidra
 
 // --- tools -------------------------------------------------------------------
 
-const createServer = () => {
+const createServer = ({ storage, editDrawing }) => {
   const server = new McpServer(
     { name: "excalidraw-selfhost", version: "1.0.0" },
     { instructions: INSTRUCTIONS },
@@ -232,7 +255,7 @@ const createServer = () => {
       title: "Read a drawing",
       description:
         "Returns a drawing's elements in a compact form: ids, types, positions, sizes, labels, and which shapes arrows connect.",
-      inputSchema: { id: z.string().describe("Drawing id from list_drawings") },
+      inputSchema: { id: drawingId },
       annotations: { readOnlyHint: true },
     },
     safely(async ({ id }) => {
@@ -288,7 +311,7 @@ const createServer = () => {
       description:
         "Adds elements to an existing drawing. Arrows can connect new and existing elements by id.",
       inputSchema: {
-        id: z.string().describe("Drawing id"),
+        id: drawingId,
         elements: z.array(elementSpec).min(1).max(500),
         layout: z.enum(["right", "down"]).optional(),
       },
@@ -312,7 +335,7 @@ const createServer = () => {
       description:
         "Changes existing elements by id: move (x, y), resize, relabel, recolor. Arrows attached to moved shapes follow them.",
       inputSchema: {
-        id: z.string().describe("Drawing id"),
+        id: drawingId,
         updates: z
           .array(
             z.object({
@@ -359,7 +382,7 @@ const createServer = () => {
       description:
         "Deletes elements by id, together with their labels and any arrows attached to them.",
       inputSchema: {
-        id: z.string().describe("Drawing id"),
+        id: drawingId,
         ids: z.array(z.string()).min(1).max(500),
       },
       annotations: { destructiveHint: true },
@@ -381,7 +404,7 @@ const createServer = () => {
       title: "Rename a drawing",
       description: "Changes a drawing's name.",
       inputSchema: {
-        id: z.string(),
+        id: drawingId,
         name: z.string().min(1).max(200),
       },
     },
@@ -399,14 +422,8 @@ const createServer = () => {
 
 // --- http --------------------------------------------------------------------
 
-const digest = (value) => createHash("sha256").update(value).digest();
-const TOKEN_DIGEST = digest(TOKEN);
-
-const authorized = (req) => {
-  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
-  // compare digests: constant time, whatever the length
-  return !!match && timingSafeEqual(digest(match[1].trim()), TOKEN_DIGEST);
-};
+const bearerToken = (req) =>
+  /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "")?.[1] ?? null;
 
 const sendJson = (res, status, body, headers = {}) => {
   res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -445,11 +462,22 @@ const httpServer = http.createServer(async (req, res) => {
   if (pathname !== "/mcp") {
     return sendJson(res, 404, { error: "not found" });
   }
-  if (!authorized(req)) {
+  const token = bearerToken(req);
+  let user = null;
+  try {
+    user = token && (await userForToken(token));
+  } catch (error) {
+    console.error(error);
+    return sendJson(res, 502, { error: "storage server unavailable" });
+  }
+  if (!user) {
     return sendJson(
       res,
       401,
-      { error: "missing or wrong MCP token" },
+      {
+        error:
+          "Missing, wrong or revoked token. Create one in the app: ☰ menu → AI agents (MCP).",
+      },
       { "www-authenticate": 'Bearer realm="excalidraw-mcp"' },
     );
   }
@@ -465,7 +493,7 @@ const httpServer = http.createServer(async (req, res) => {
 
   try {
     const body = await readBody(req);
-    const server = createServer();
+    const server = createServer(storageClient(token));
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -486,8 +514,6 @@ const httpServer = http.createServer(async (req, res) => {
 
 httpServer.listen(PORT, () => {
   console.log(
-    `excalidraw MCP listening on :${PORT}/mcp, storage ${STORAGE_URL}, acting as ${
-      USER || "the default user"
-    }`,
+    `excalidraw MCP listening on :${PORT}/mcp, storage ${STORAGE_URL}`,
   );
 });

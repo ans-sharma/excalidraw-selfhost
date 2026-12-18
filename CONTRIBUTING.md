@@ -28,8 +28,8 @@ Most of the repository is upstream Excalidraw. The fork's own code is kept in a 
 | --- | --- |
 | `selfhost/docker-compose.yml` | The containers: `web` (nginx + built app), `room` (collaboration server), `storage`, and the optional `mcp` (profile `mcp`) |
 | `selfhost/Dockerfile.app`, `selfhost/nginx.conf` | Builds the app for `PUBLIC_URL` and proxies `/api/`, `/socket.io/` and `/mcp` |
-| `selfhost/storage/server.mjs` | Storage server: share links, images, collaboration snapshots and personal drawings. Plain Node, **no dependencies**. |
-| `selfhost/mcp/server.mjs`, `scene.mjs` | MCP server for AI agents: the tools and auth (`server.mjs`), and building and editing Excalidraw elements, including auto-layout (`scene.mjs`, pure functions with tests in `scene.test.mjs`) |
+| `selfhost/storage/server.mjs` | Storage server: share links, images, collaboration snapshots, personal drawings and per-user MCP tokens. Plain Node, **no dependencies**. |
+| `selfhost/mcp/server.mjs`, `scene.mjs`, `excalidraw-app/components/McpTokens.tsx` | MCP server for AI agents: the tools, which act as the user whose token they get (`server.mjs`), and building and editing Excalidraw elements, including auto-layout (`scene.mjs`, pure functions with tests in `scene.test.mjs`), and the in-app dialog where users create their tokens (`McpTokens.tsx`) |
 | `excalidraw-app/components/ServerDrawings.tsx` (+ `.scss`) | Server drawings: open/save dialog, auto-save, multi-device sync and conflict dialog, the footer badge, **New drawing** |
 | `excalidraw-app/data/firebase.ts` | Client for the storage server. The name is kept from upstream so the rest of the app needs no changes; it no longer uses Firebase. |
 | `excalidraw-app/App.tsx`, `components/AppMainMenu.tsx`, `AppWelcomeScreen.tsx`, `AppFooter.tsx` | Wiring the above into the app, and the menu and welcome screen without Excalidraw+ items |
