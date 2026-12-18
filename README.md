@@ -1,3 +1,13 @@
+> [!NOTE]
+>
+> **This is an unofficial, self-hosted fork of [Excalidraw](https://github.com/excalidraw/excalidraw)**, not affiliated with the Excalidraw team. It adds:
+>
+> - **Server storage**: save drawings to your own server, open them anywhere, with auto-save
+> - **Self-hosted live collaboration**, share links and images, with no Firebase or excalidraw.com services
+> - **No Excalidraw+ promotions and no third-party analytics**
+>
+> Setup: see [`selfhost/README.md`](selfhost/README.md). Everything below is the upstream README.
+
 <p align="center">
   <a href="https://excalidraw.com" target="_blank" rel="noopener">
     <picture>

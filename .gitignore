@@ -25,3 +25,6 @@ dev-dist
 html
 meta*.json
 .claude
+
+# graphify knowledge graph (local, regenerate with `graphify update .`)
+graphify-out/

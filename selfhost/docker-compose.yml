@@ -1,0 +1,34 @@
+# Self-hosted Excalidraw: app + live collaboration + server storage.
+#   docker compose -f selfhost/docker-compose.yml up -d --build
+# Only nginx is published, on 127.0.0.1:3030; Cloudflare Tunnel points there.
+
+name: excalidraw-selfhost
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: selfhost/Dockerfile.app
+      additional_contexts:
+        selfhost: .
+      args:
+        # public https URL the app is served at; set it in selfhost/.env
+        PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in selfhost/.env (see .env.example)}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-3030}:80"
+    depends_on:
+      - room
+      - storage
+
+  room:
+    image: excalidraw/excalidraw-room:latest
+    restart: unless-stopped
+    environment:
+      - PORT=80
+
+  storage:
+    build: ./storage
+    restart: unless-stopped
+    volumes:
+      - ./data:/data

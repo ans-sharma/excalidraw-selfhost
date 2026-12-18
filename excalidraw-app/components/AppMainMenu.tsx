@@ -1,9 +1,8 @@
 import {
-  loginIcon,
-  ExcalLogo,
   eyeIcon,
+  LoadIcon,
+  save,
 } from "@excalidraw/excalidraw/components/icons";
-import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { MainMenu } from "@excalidraw/excalidraw/index";
 import React from "react";
 
@@ -12,7 +11,6 @@ import { isDevEnv } from "@excalidraw/common";
 import type { Theme } from "@excalidraw/element/types";
 
 import { LanguageList } from "../app-language/LanguageList";
-import { isExcalidrawPlusSignedUser } from "../app_constants";
 
 import { saveDebugState } from "./DebugCanvas";
 
@@ -22,10 +20,27 @@ export const AppMainMenu: React.FC<{
   isCollabEnabled: boolean;
   theme: Theme | "system";
   refresh: () => void;
+  onServerSave: () => void;
+  onServerSaveAs: () => void;
+  onServerOpen: () => void;
+  currentServerDrawing: string | null;
 }> = React.memo((props) => {
-  const { t } = useI18n();
   return (
     <MainMenu>
+      <MainMenu.Item icon={LoadIcon} onSelect={props.onServerOpen}>
+        Open from server…
+      </MainMenu.Item>
+      <MainMenu.Item icon={save} onSelect={props.onServerSave}>
+        {props.currentServerDrawing
+          ? `Save "${props.currentServerDrawing}"`
+          : "Save to server"}
+      </MainMenu.Item>
+      {props.currentServerDrawing && (
+        <MainMenu.Item icon={save} onSelect={props.onServerSaveAs}>
+          Save to server as…
+        </MainMenu.Item>
+      )}
+      <MainMenu.Separator />
       <MainMenu.DefaultItems.LoadScene />
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />
@@ -40,26 +55,6 @@ export const AppMainMenu: React.FC<{
       <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ClearCanvas />
-      <MainMenu.Separator />
-      <MainMenu.ItemLink
-        icon={ExcalLogo}
-        href={`${
-          import.meta.env.VITE_APP_PLUS_LP
-        }/plus?utm_source=excalidraw&utm_medium=app&utm_content=hamburger`}
-        className=""
-      >
-        Excalidraw+
-      </MainMenu.ItemLink>
-      <MainMenu.DefaultItems.Socials />
-      <MainMenu.ItemLink
-        icon={loginIcon}
-        href={`${import.meta.env.VITE_APP_PLUS_APP}${
-          isExcalidrawPlusSignedUser ? "" : "/sign-up"
-        }?utm_source=signin&utm_medium=app&utm_content=hamburger`}
-        className="highlighted"
-      >
-        {isExcalidrawPlusSignedUser ? t("labels.signIn") : t("labels.signUp")}
-      </MainMenu.ItemLink>
       {isDevEnv() && (
         <MainMenu.Item
           icon={eyeIcon}

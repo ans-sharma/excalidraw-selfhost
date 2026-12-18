@@ -1,0 +1,184 @@
+.excalidraw {
+  .ServerDrawings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    &__user {
+      font-size: 0.8rem;
+      color: var(--color-gray-50);
+    }
+
+    &__saveRow {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.5rem;
+
+      > :first-child {
+        flex: 1;
+      }
+    }
+
+    &__hint,
+    &__empty {
+      font-size: 0.875rem;
+      color: var(--color-gray-60);
+    }
+
+    &__error {
+      font-size: 0.875rem;
+      color: var(--color-danger);
+    }
+
+    &__list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    &__item {
+      display: flex;
+      align-items: stretch;
+      gap: 0.25rem;
+      border: 1px solid var(--default-border-color);
+      border-radius: var(--border-radius-lg);
+      overflow: hidden;
+
+      &--current {
+        border-color: var(--color-primary);
+      }
+    }
+
+    &__main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.125rem;
+      padding: 0.5rem 0.75rem;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-primary-color);
+      text-align: left;
+
+      &:hover {
+        background: var(--button-hover-bg);
+      }
+    }
+
+    &__name {
+      font-weight: 600;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__meta {
+      font-size: 0.75rem;
+      color: var(--color-gray-50);
+    }
+
+    &__action {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0 0.75rem;
+      color: var(--text-primary-color);
+      font-size: 0.8rem;
+
+      &:hover {
+        background: var(--button-hover-bg);
+      }
+
+      svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      &--danger:hover {
+        color: var(--color-danger);
+      }
+    }
+  }
+}
+
+// sits in the footer next to the help button: same height, surface and
+// spacing as the other footer controls
+.excalidraw .ServerSaveStatus {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  height: var(--lg-button-size, 2.25rem);
+  max-width: 22rem;
+  margin-inline-end: 0.5rem;
+  padding: 0 0.75rem;
+  border-radius: var(--border-radius-lg);
+  background: var(--color-surface-low);
+  box-shadow: 0 0 0 1px var(--color-surface-lowest);
+  font-size: 0.8125rem;
+  color: var(--color-gray-60);
+  white-space: nowrap;
+
+  &__dot {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #2f9e44;
+  }
+
+  &--pending .ServerSaveStatus__dot,
+  &--saving .ServerSaveStatus__dot {
+    background: #f08c00;
+  }
+
+  &--error .ServerSaveStatus__dot {
+    background: #e03131;
+  }
+
+  &--error .ServerSaveStatus__label {
+    color: #e03131;
+  }
+
+  &__name {
+    min-width: 0;
+    font-weight: 600;
+    color: var(--color-on-surface);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__label {
+    flex: none;
+  }
+}
+
+.excalidraw.theme--dark .ServerSaveStatus {
+  color: var(--color-gray-40);
+
+  &__dot {
+    background: #40c057;
+  }
+
+  &--pending .ServerSaveStatus__dot,
+  &--saving .ServerSaveStatus__dot {
+    background: #fab005;
+  }
+
+  &--error .ServerSaveStatus__dot {
+    background: #ff8787;
+  }
+
+  &--error .ServerSaveStatus__label {
+    color: #ff8787;
+  }
+}
