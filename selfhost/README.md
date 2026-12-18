@@ -7,6 +7,7 @@ Run your own Excalidraw with:
 - **Share links and images** stored on your server, with no Firebase or excalidraw.com services
 - **Per-user drawings** when the site sits behind a login such as Cloudflare Access with Google
 - **Export to PDF**: vector PDF with selectable text, next to PNG and SVG
+- **Optional MCP server** so Claude and other AI agents can draw and edit diagrams in your drawings, off by default
 - **No Excalidraw+ promotions and no third-party analytics**
 - **No features that need excalidraw.com**: the AI tools (text to diagram, wireframe to code) are removed; Mermaid to Excalidraw still works because it runs in your browser
 
@@ -18,6 +19,7 @@ Run your own Excalidraw with:
 - [Put it on the internet](#put-it-on-the-internet)
 - [Add a login (recommended)](#add-a-login-recommended)
 - [Using the app](#using-the-app)
+- [Let AI agents draw (MCP, optional)](#let-ai-agents-draw-mcp-optional)
 - [Data, backups and restore](#data-backups-and-restore)
 - [Updating](#updating)
 - [Configuration reference](#configuration-reference)
@@ -213,6 +215,113 @@ To keep a collaborative drawing, use **Save to server** while you're in the sess
 
 The drawing fills exactly one page sized to fit it. The PDF is vector: it stays sharp when zoomed, text can be selected and searched, and the hand-drawn fonts are embedded. The file is named after the drawing. To export a single frame, select it first and turn on **Only selected**.
 
+## Let AI agents draw (MCP, optional)
+
+An optional fourth container, `mcp`, runs a [Model Context Protocol](https://modelcontextprotocol.io) server. Agents that speak MCP (Claude Code, Claude Desktop, Cursor and others) can then list your drawings and create or edit diagrams in them. Changes are saved like any other edit and show up in an open tab within a few seconds, through the [multi-device sync](#work-on-several-devices).
+
+**It is off by default.** While it's off, the `mcp` container isn't created at all, and `/mcp` answers `503 The MCP server is turned off`.
+
+### Turn it on
+
+1. Add to `selfhost/.env`:
+
+   ```sh
+   COMPOSE_PROFILES=mcp
+   MCP_TOKEN=<output of: openssl rand -hex 32>
+   MCP_USER=you@example.com   # the email you log in with
+   ```
+
+2. Start it:
+
+   ```sh
+   docker compose -f selfhost/docker-compose.yml up -d --build
+   ```
+
+`MCP_USER` decides whose drawings agents see and change: use the same email you sign in with, so the agent's drawings appear in your list. Leave it empty if the site has no login (the user is then `local`).
+
+### Turn it off
+
+Remove (or comment out) `COMPOSE_PROFILES=mcp` in `selfhost/.env`, then remove the container. Docker Compose doesn't stop a running container just because its profile was turned off:
+
+```sh
+docker compose -f selfhost/docker-compose.yml rm -sf mcp
+```
+
+### How agents are authenticated
+
+Every request to `/mcp` must carry the token from `MCP_TOKEN`:
+
+```
+Authorization: Bearer <MCP_TOKEN>
+```
+
+Requests without it, or with a wrong one, get `401`. The server refuses to start if `MCP_TOKEN` is missing or shorter than 32 characters. The token gives full access to `MCP_USER`'s drawings, so treat it like a password. To revoke it, change `MCP_TOKEN` and run `docker compose ... up -d` again.
+
+If the site is behind **Cloudflare Access**, Access checks requests before they reach the bearer token, and an agent can't do a Google login. Pick one:
+
+- **Service token (two locks, recommended):** in Zero Trust, **Access → Service credentials → Service Tokens → Create**. Add a policy to your application with **Action: Service Auth** and **Include → Service Token** set to it. The agent then sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers as well as the bearer token.
+- **Bypass Access for `/mcp` (one lock):** add a second Access application for `draw.example.com` with path `mcp` and a **Bypass** policy (Include → Everyone). Only the bearer token then protects `/mcp`; the rest of the site still needs the login.
+
+The agent never sees your Google login. It acts as `MCP_USER` because the MCP container talks to the storage server directly inside Docker, not through Access.
+
+> [!NOTE]
+>
+> The claude.ai website and Claude mobile apps only accept remote MCP servers that sign in with OAuth, which this server doesn't support yet. Use Claude Code, Claude Desktop (through `mcp-remote`) or any client that can send custom headers.
+
+### Connect an agent
+
+**Claude Code**, on the server itself:
+
+```sh
+claude mcp add --transport http excalidraw http://localhost:3030/mcp \
+  --header "Authorization: Bearer $MCP_TOKEN"
+```
+
+**Claude Code**, from anywhere, with an Access service token:
+
+```sh
+claude mcp add --transport http excalidraw https://draw.example.com/mcp \
+  --header "Authorization: Bearer $MCP_TOKEN" \
+  --header "CF-Access-Client-Id: $CF_ID" \
+  --header "CF-Access-Client-Secret: $CF_SECRET"
+```
+
+**Claude Desktop** and other clients that only run local (stdio) servers: bridge with [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) in the client's config:
+
+```json
+{
+  "mcpServers": {
+    "excalidraw": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://draw.example.com/mcp",
+        "--header",
+        "Authorization:${AUTH_HEADER}"
+      ],
+      "env": { "AUTH_HEADER": "Bearer <MCP_TOKEN>" }
+    }
+  }
+}
+```
+
+Then ask, for example: _"Draw the architecture of my app in Excalidraw: browser → API → Postgres, with Redis as a cache."_
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_drawings` | Lists your drawings |
+| `get_drawing` | Shows a drawing's elements with their ids, positions, labels and connections |
+| `create_drawing` | Creates a drawing from simple shapes, labels, arrows and frames. Shapes without `x`/`y` are laid out automatically, left to right or top to bottom along the arrows |
+| `add_elements` | Adds elements to a drawing; arrows can connect to existing shapes |
+| `update_elements` | Moves, resizes, relabels or recolors elements; attached arrows follow |
+| `delete_elements` | Deletes elements, with their labels and attached arrows |
+| `rename_drawing` | Renames a drawing |
+
+Edits are safe while you're drawing in the same drawing: the server saves with the drawing's revision number and retries on a conflict, so it never overwrites your changes. If the agent saves while you have unsaved changes, your tab shows the usual conflict dialog.
+
 ## Data, backups and restore
 
 Everything persistent is under `selfhost/data/`, which git ignores:
@@ -274,6 +383,9 @@ Your data in `selfhost/data/` is untouched by updates and rebuilds.
 | --- | --- | --- |
 | `PUBLIC_URL` | _(required)_ | Full address the app is opened at, e.g. `https://draw.example.com`. Built into the app. |
 | `PORT` | `3030` | Port on `127.0.0.1` where `web` is published. |
+| `COMPOSE_PROFILES` | _(empty)_ | `mcp` turns on the [MCP server](#let-ai-agents-draw-mcp-optional). |
+| `MCP_TOKEN` | _(required with `mcp`)_ | Bearer token agents must send; at least 32 characters. |
+| `MCP_USER` | _(empty = `local`)_ | Email of the user whose drawings agents work on. |
 
 Storage server, set under `storage: environment:` in `docker-compose.yml`:
 
@@ -300,6 +412,9 @@ docker compose -f selfhost/docker-compose.yml down               # stop (data is
 | The Open dialog says "Not signed in" | Requests aren't coming through Cloudflare Access, so no email header arrives. Check that the Access application covers the hostname. |
 | **Auto-save failed** / save errors | Check `docker compose ... logs storage`. If you see permission errors on `/data`, the folder must be writable by user id 1000: `sudo chown -R 1000:1000 selfhost/data`. |
 | The page still shows an old version after an update | Hard-reload with Ctrl+Shift+R (Cmd+Shift+R on Mac); the app is cached for offline use. |
+| `/mcp` says "The MCP server is turned off" | Set `COMPOSE_PROFILES=mcp` and `MCP_TOKEN` in `selfhost/.env`, then `docker compose ... up -d --build`. |
+| An agent gets `401` from `/mcp` | The `Authorization: Bearer` header is missing or doesn't match `MCP_TOKEN`. A Cloudflare login page instead means Access stopped it: see [How agents are authenticated](#how-agents-are-authenticated). |
+| The agent's drawings don't show up in your list | `MCP_USER` isn't the email you sign in with. |
 | `web` shows "unhealthy" | `docker compose ... logs web`; the health check calls `http://127.0.0.1` inside the container. |
 
 ## Storage API

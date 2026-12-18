@@ -17,6 +17,7 @@ import Spinner from "@excalidraw/excalidraw/components/Spinner";
 import { Tooltip } from "@excalidraw/excalidraw/components/Tooltip";
 import clsx from "clsx";
 import { loadFromBlob } from "@excalidraw/excalidraw/data/blob";
+import { restoreElements } from "@excalidraw/excalidraw/data/restore";
 import { serializeAsJSON } from "@excalidraw/excalidraw/data/json";
 import { hashElementsVersion } from "@excalidraw/element";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -218,7 +219,12 @@ const loadServerScene = async (
     api.addFiles(Object.values(scene.files));
   }
   api.updateScene({
-    elements: scene.elements,
+    // measure text in the browser: drawings made by agents through the MCP
+    // server only carry estimated text sizes
+    elements: restoreElements(scene.elements, null, {
+      refreshDimensions: true,
+      repairBindings: true,
+    }),
     appState: { ...scene.appState, name: res.name },
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });

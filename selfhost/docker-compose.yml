@@ -1,6 +1,9 @@
 # Self-hosted Excalidraw: app + live collaboration + server storage.
 #   docker compose -f selfhost/docker-compose.yml up -d --build
 # Only nginx is published, on 127.0.0.1:3030; Cloudflare Tunnel points there.
+#
+# Optional MCP server for AI agents: off unless COMPOSE_PROFILES=mcp is set in
+# selfhost/.env (see .env.example and README.md).
 
 name: excalidraw-selfhost
 
@@ -32,3 +35,18 @@ services:
     restart: unless-stopped
     volumes:
       - ./data:/data
+
+  # optional: lets AI agents read and draw on your drawings (profile "mcp")
+  mcp:
+    build: ./mcp
+    profiles: ["mcp"]
+    restart: unless-stopped
+    environment:
+      # required secret agents send as "Authorization: Bearer <token>"
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      # whose drawings agents work on: your login email (empty = "local")
+      MCP_USER: ${MCP_USER:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      STORAGE_URL: http://storage:8787
+    depends_on:
+      - storage

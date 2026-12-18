@@ -26,9 +26,10 @@ Most of the repository is upstream Excalidraw. The fork's own code is kept in a 
 
 | Path | What it is |
 | --- | --- |
-| `selfhost/docker-compose.yml` | The three containers: `web` (nginx + built app), `room` (collaboration server), `storage` |
-| `selfhost/Dockerfile.app`, `selfhost/nginx.conf` | Builds the app for `PUBLIC_URL` and proxies `/api/` and `/socket.io/` |
+| `selfhost/docker-compose.yml` | The containers: `web` (nginx + built app), `room` (collaboration server), `storage`, and the optional `mcp` (profile `mcp`) |
+| `selfhost/Dockerfile.app`, `selfhost/nginx.conf` | Builds the app for `PUBLIC_URL` and proxies `/api/`, `/socket.io/` and `/mcp` |
 | `selfhost/storage/server.mjs` | Storage server: share links, images, collaboration snapshots and personal drawings. Plain Node, **no dependencies**. |
+| `selfhost/mcp/server.mjs`, `scene.mjs` | MCP server for AI agents: the tools and auth (`server.mjs`), and building and editing Excalidraw elements, including auto-layout (`scene.mjs`, pure functions with tests in `scene.test.mjs`) |
 | `excalidraw-app/components/ServerDrawings.tsx` (+ `.scss`) | Server drawings: open/save dialog, auto-save, multi-device sync and conflict dialog, the footer badge, **New drawing** |
 | `excalidraw-app/data/firebase.ts` | Client for the storage server. The name is kept from upstream so the rest of the app needs no changes; it no longer uses Firebase. |
 | `excalidraw-app/App.tsx`, `components/AppMainMenu.tsx`, `AppWelcomeScreen.tsx`, `AppFooter.tsx` | Wiring the above into the app, and the menu and welcome screen without Excalidraw+ items |
@@ -146,7 +147,7 @@ pnpm test:other              # Prettier
 pnpm test:app --watch=false  # Vitest
 ```
 
-`pnpm fix` fixes most formatting and lint problems. If you changed `selfhost/storage/server.mjs`, also run `node --check selfhost/storage/server.mjs` and try it with the Docker stack.
+`pnpm fix` fixes most formatting and lint problems. If you changed `selfhost/storage/server.mjs`, also run `node --check selfhost/storage/server.mjs` and try it with the Docker stack. If you changed `selfhost/mcp/`, run `npm ci && npm test` there, and try a tool call against the stack with the `mcp` profile on.
 
 ## Pull requests
 
