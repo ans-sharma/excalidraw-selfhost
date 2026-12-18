@@ -2,6 +2,7 @@ import {
   eyeIcon,
   LoadIcon,
   pdfIcon,
+  PlusIcon,
   save,
 } from "@excalidraw/excalidraw/components/icons";
 import { MainMenu, useEditorInterface } from "@excalidraw/excalidraw/index";
@@ -26,11 +27,15 @@ export const AppMainMenu: React.FC<{
   onServerOpen: () => void;
   currentServerDrawing: string | null;
   onExportPdf: () => void;
+  onNewDrawing: () => void;
 }> = React.memo((props) => {
   // the Share button (top right) covers this, except on phones where it's hidden
   const isPhone = useEditorInterface().formFactor === "phone";
   return (
     <MainMenu>
+      <MainMenu.Item icon={PlusIcon} onSelect={props.onNewDrawing}>
+        New drawing
+      </MainMenu.Item>
       <MainMenu.Item icon={LoadIcon} onSelect={props.onServerOpen}>
         Open from server…
       </MainMenu.Item>

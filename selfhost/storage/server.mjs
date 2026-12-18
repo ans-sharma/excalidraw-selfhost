@@ -254,7 +254,7 @@ const cleanName = (name) => {
   return name.trim().slice(0, 200);
 };
 
-const handleDrawings = async (req, res, parts) => {
+const handleDrawings = async (req, res, parts, query) => {
   const user = getUser(req);
   const dir = userDir(user);
 
@@ -278,7 +278,13 @@ const handleDrawings = async (req, res, parts) => {
         await writeFileAtomic(path.join(dir, `${id}.excalidraw`), data);
         const index = await readIndex(dir);
         const now = Date.now();
-        index[id] = { name, createdAt: now, updatedAt: now, size: data.length };
+        index[id] = {
+          name,
+          createdAt: now,
+          updatedAt: now,
+          size: data.length,
+          rev: 1,
+        };
         await writeIndex(dir, index);
         return send(res, 200, { id, ...index[id] });
       });
@@ -294,12 +300,20 @@ const handleDrawings = async (req, res, parts) => {
 
   if (req.method === "GET") {
     const index = await readIndex(dir);
+    if (query.has("meta")) {
+      // cheap "has it changed?" check for other devices
+      if (!index[id]) {
+        throw new HttpError(404, "not found");
+      }
+      return send(res, 200, { id, rev: 0, ...index[id] });
+    }
     const data = await readFileOrNull(file);
     if (!index[id] || !data) {
       throw new HttpError(404, "not found");
     }
     return send(res, 200, {
       id,
+      rev: 0,
       ...index[id],
       scene: JSON.parse(data.toString("utf8")),
     });
@@ -319,13 +333,27 @@ const handleDrawings = async (req, res, parts) => {
         if (!body.scene || typeof body.scene !== "object") {
           throw new HttpError(400, "invalid scene");
         }
+        // optimistic concurrency: a device that saves on top of an older
+        // version than the server has would silently undo another device's
+        // work, so refuse and let it decide
+        const rev = index[id].rev ?? 0;
+        if (body.baseRev !== undefined && body.baseRev !== rev) {
+          return send(res, 409, {
+            error: "conflict: changed on another device",
+            conflict: true,
+            id,
+            rev,
+            ...index[id],
+          });
+        }
         const data = JSON.stringify(body.scene);
         await writeFileAtomic(file, data);
         index[id].size = data.length;
+        index[id].rev = rev + 1;
       }
       index[id].updatedAt = Date.now();
       await writeIndex(dir, index);
-      return send(res, 200, { id, ...index[id] });
+      return send(res, 200, { id, rev: 0, ...index[id] });
     });
   }
 
@@ -366,7 +394,7 @@ const server = http.createServer(async (req, res) => {
       case "scenes":
         return await handleScenes(req, res, rest);
       case "drawings":
-        return await handleDrawings(req, res, rest);
+        return await handleDrawings(req, res, rest, url.searchParams);
       default:
         throw new HttpError(404, "not found");
     }

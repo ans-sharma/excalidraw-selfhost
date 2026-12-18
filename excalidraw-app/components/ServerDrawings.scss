@@ -190,6 +190,16 @@
     column-gap: 0.5rem;
     justify-content: flex-end;
   }
+
+  .ServerDrawings--conflict .confirm-dialog-buttons {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+    margin-top: 1.5rem;
+
+    .Dialog__action-button {
+      white-space: nowrap;
+    }
+  }
 }
 
 // sits in the footer next to the help button: same height, surface and
@@ -223,12 +233,25 @@
     background: #f08c00;
   }
 
-  &--error .ServerSaveStatus__dot {
+  &--error .ServerSaveStatus__dot,
+  &--conflict .ServerSaveStatus__dot {
     background: #e03131;
   }
 
-  &--error .ServerSaveStatus__label {
+  &--error .ServerSaveStatus__label,
+  &--conflict .ServerSaveStatus__label {
     color: #e03131;
+  }
+
+  // the conflict badge reopens the "pick a version" dialog
+  &:is(button) {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--button-hover-bg);
+    }
   }
 
   &__name {
@@ -256,11 +279,13 @@
     background: #fab005;
   }
 
-  &--error .ServerSaveStatus__dot {
+  &--error .ServerSaveStatus__dot,
+  &--conflict .ServerSaveStatus__dot {
     background: #ff8787;
   }
 
-  &--error .ServerSaveStatus__label {
+  &--error .ServerSaveStatus__label,
+  &--conflict .ServerSaveStatus__label {
     color: #ff8787;
   }
 }

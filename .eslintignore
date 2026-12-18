@@ -10,3 +10,8 @@ examples/**/public
 dev-dist
 coverage
 worktree-*/
+
+# self-host fork: local data and generated files
+selfhost/data/
+graphify-out/
+.claude/

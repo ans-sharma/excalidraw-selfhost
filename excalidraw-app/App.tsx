@@ -98,9 +98,11 @@ import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import {
   SaveToServerCard,
+  ServerConflictDialog,
   ServerDrawingsDialog,
   currentDrawingAtom,
   serverDrawingsDialogAtom,
+  useNewDrawing,
   useSaveToServer,
   useServerAutoSave,
 } from "./components/ServerDrawings";
@@ -406,6 +408,7 @@ const ExcalidrawWrapper = () => {
   const [, setServerDrawingsDialog] = useAtom(serverDrawingsDialogAtom);
   const [currentServerDrawing] = useAtom(currentDrawingAtom);
   const saveToServer = useSaveToServer(excalidrawAPI);
+  const newDrawing = useNewDrawing(excalidrawAPI);
   useServerAutoSave(excalidrawAPI);
   const [collabAPI] = useAtom(collabAPIAtom);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
@@ -1004,6 +1007,7 @@ const ExcalidrawWrapper = () => {
             setServerDrawingsDialog({ isOpen: true, mode: "open" })
           }
           currentServerDrawing={currentServerDrawing?.name ?? null}
+          onNewDrawing={newDrawing}
           onExportPdf={() =>
             excalidrawAPI?.updateScene({
               appState: {
@@ -1014,6 +1018,7 @@ const ExcalidrawWrapper = () => {
           }
         />
         <ServerDrawingsDialog excalidrawAPI={excalidrawAPI} />
+        <ServerConflictDialog excalidrawAPI={excalidrawAPI} />
         <AppWelcomeScreen
           onCollabDialogOpen={onCollabDialogOpen}
           isCollabEnabled={isCollabAvailable}

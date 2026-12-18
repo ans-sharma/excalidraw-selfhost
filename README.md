@@ -2,7 +2,7 @@
 >
 > **This is an unofficial, self-hosted fork of [Excalidraw](https://github.com/excalidraw/excalidraw)**, not affiliated with the Excalidraw team. It adds:
 >
-> - **Server storage**: save drawings to your own server, open them anywhere, with auto-save
+> - **Server storage**: save drawings to your own server, open them on any device, with auto-save and safe multi-device sync
 > - **Self-hosted live collaboration**, share links and images, with no Firebase or excalidraw.com services
 > - **Export to PDF** (vector, selectable text) alongside PNG and SVG
 > - **No Excalidraw+ promotions and no third-party analytics**, and no AI tools (they need excalidraw.com's AI service)
@@ -16,6 +16,8 @@
 > ```
 >
 > 📖 **[Full guide: setup, Cloudflare Tunnel and Google login, using the app, backups and updates](selfhost/README.md)**
+>
+> 🛠️ **[Contributing: dev setup, where the fork's code lives, checks and pull requests](CONTRIBUTING.md)**
 >
 > Everything below is the original Excalidraw README.
 

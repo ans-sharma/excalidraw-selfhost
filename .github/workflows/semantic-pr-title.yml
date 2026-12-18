@@ -37,6 +37,7 @@ jobs:
             packages/utils
             docker
             repo
+            selfhost
           ignoreLabels: |
             skip-semantic-title
         env:

@@ -155,6 +155,7 @@ Everything is in the **☰ menu** (top left):
 
 | Menu item | What it does |
 | --- | --- |
+| **New drawing** | Starts over on an empty canvas. The open server drawing is saved first; a canvas that isn't on the server asks before it's cleared. |
 | **Open from server…** | Lists your saved drawings, newest first. Click one to open it. Hover over a drawing to rename (✏️) or delete (🗑) it. |
 | **Save to server** | Asks for a name and saves the canvas as a new drawing. |
 | **Save "‹name›"** | Shown once a drawing is open: saves over it straight away. |
@@ -170,12 +171,28 @@ Once a drawing has been saved to or opened from the server, changes save on thei
 - The badge at the bottom right shows the drawing's name and its state: **Unsaved changes** → **Saving…** → **Saved just now**. It turns red with **Auto-save failed** if a save doesn't go through; hover over it to see the error.
 - A cleared canvas is never saved over a drawing.
 - If you load something completely different into the canvas, such as a file or a share link, auto-save for the old drawing stops and a message tells you. Your saved drawing is left as it was.
-- If the same drawing is open in two tabs or on two devices, whichever saves last wins.
+- If the server copy has been deleted, auto-save stops and tells you; use **Save to server** to save it again.
 - On phones the bottom bar is hidden, so the badge doesn't show, but auto-save still runs.
+
+### Work on several devices
+
+Sign in with the same account on your laptop, tablet and phone and they all see the same drawings. Every save carries a version number, so one device can never silently overwrite another's work:
+
+- **Switching devices:** open the drawing on the other device (**Open from server…**) and carry on; it auto-saves there too.
+- **Coming back:** when you return to a device that still has the drawing open (or reload it), it checks the server. If there's a newer version and you haven't changed anything there, it loads it straight away and says **Updated with changes from another device**. Open tabs also check every 30 seconds.
+- **Both changed it:** if you edited the drawing on two devices without syncing in between, the second save is refused and you're asked what to do. Auto-save pauses and the badge turns red (**Changed on another device**) until you pick:
+
+  - **Load latest**: take the version from the other device (your changes on this one are dropped)
+  - **Keep mine as a copy**: save this device's version as "‹name› (copy)" and keep working on that; the other version stays as it is
+  - **Overwrite with mine**: replace the server version with this one
+
+  If you close the dialog, click the red badge to bring it back.
+
+This is for moving between devices. To draw on the same drawing **at the same time** with live cursors, use live collaboration.
 
 ### Live collaboration
 
-1. Click **Share** (top right) → **Start session**.
+1. Click **Share** (top right) → **Start session**. On a phone, use **☰ menu → Live collaboration…** instead.
 2. Send the link to the people you want to draw with. Everyone in the room sees changes as they happen.
 
 The link contains the room's encryption key after the `#`, and browsers never send that part to the server. So the server only ever relays and stores encrypted data. Snapshots of the room are kept in `data/scenes/`, so people who join later still get the drawing.
@@ -296,7 +313,8 @@ All endpoints are under `/api` and return JSON unless noted. Drawings are scoped
 | `GET /api/drawings` | List your drawings |
 | `POST /api/drawings` | Create one: `{ "name": "...", "scene": { ...excalidraw JSON... } }` |
 | `GET /api/drawings/:id` | Get a drawing together with its scene |
-| `PUT /api/drawings/:id` | Update it: `{ "name"?: "...", "scene"?: {...} }` |
+| `GET /api/drawings/:id?meta=1` | Just its details (`name`, `updatedAt`, `size`, `rev`), to check for changes |
+| `PUT /api/drawings/:id` | Update it: `{ "name"?: "...", "scene"?: {...}, "baseRev"?: n }`. Each scene save bumps `rev`. With `baseRev`, a save based on an older version is refused with `409`. |
 | `DELETE /api/drawings/:id` | Delete it |
 | `GET /api/v2/:id`, `POST /api/v2/post/` | Share links, in the same format as `json.excalidraw.com` (binary) |
 | `GET/PUT /api/files/<prefix>/<id>` | Encrypted image files (binary) |
