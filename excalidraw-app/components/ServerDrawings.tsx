@@ -2,7 +2,18 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
 import { TextField } from "@excalidraw/excalidraw/components/TextField";
-import { TrashIcon } from "@excalidraw/excalidraw/components/icons";
+import ConfirmDialog from "@excalidraw/excalidraw/components/ConfirmDialog";
+import DialogActionButton from "@excalidraw/excalidraw/components/DialogActionButton";
+import {
+  LoadIcon,
+  pencilIcon,
+  save,
+  TrashIcon,
+} from "@excalidraw/excalidraw/components/icons";
+import { openConfirmModal } from "@excalidraw/excalidraw/components/OverwriteConfirm/OverwriteConfirmState";
+import Spinner from "@excalidraw/excalidraw/components/Spinner";
+import { Tooltip } from "@excalidraw/excalidraw/components/Tooltip";
+import clsx from "clsx";
 import { loadFromBlob } from "@excalidraw/excalidraw/data/blob";
 import { serializeAsJSON } from "@excalidraw/excalidraw/data/json";
 import { getSceneVersion } from "@excalidraw/element";
@@ -322,12 +333,10 @@ export const useSaveToServer = (api: ExcalidrawImperativeAPI | null) => {
       setDialog({ isOpen: true, mode: "save" });
       return;
     }
-    if (
-      api.getSceneElements().length === 0 &&
-      !window.confirm(
-        `The canvas is empty. Overwrite "${current.name}" with an empty drawing?`,
-      )
-    ) {
+    if (api.getSceneElements().length === 0) {
+      api.setToast({
+        message: `The canvas is empty, so "${current.name}" was left unchanged.`,
+      });
       return;
     }
     try {
@@ -361,6 +370,13 @@ const formatSize = (bytes: number) =>
     ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
+/** What the dialog shows besides the list itself. */
+type Overlay =
+  | null
+  | { kind: "delete"; drawing: DrawingMeta }
+  | { kind: "overwrite"; drawing: DrawingMeta }
+  | { kind: "rename"; drawing: DrawingMeta; name: string };
+
 export const ServerDrawingsDialog = ({
   excalidrawAPI,
 }: {
@@ -373,6 +389,7 @@ export const ServerDrawingsDialog = ({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
+  const [overlay, setOverlay] = useState<Overlay>(null);
 
   const isOpen = dialog.isOpen;
   const mode = dialog.isOpen ? dialog.mode : "open";
@@ -391,6 +408,7 @@ export const ServerDrawingsDialog = ({
   useEffect(() => {
     if (isOpen) {
       setDrawings(null);
+      setOverlay(null);
       setName(
         current?.name ||
           excalidrawAPI?.getAppState().name ||
@@ -441,11 +459,7 @@ export const ServerDrawingsDialog = ({
   };
 
   const overwrite = async (drawing: DrawingMeta) => {
-    if (
-      !window.confirm(`Overwrite "${drawing.name}" with the current canvas?`)
-    ) {
-      return;
-    }
+    setOverlay(null);
     setBusy(true);
     setError(null);
     try {
@@ -465,14 +479,32 @@ export const ServerDrawingsDialog = ({
   };
 
   const open = async (drawing: DrawingMeta) => {
+    // no need to warn when the canvas is already safely saved on the server
+    const canvasIsSaved =
+      !!current && sceneKey(excalidrawAPI) === lastSaved.key;
     if (
       excalidrawAPI.getSceneElements().length > 0 &&
       current?.id !== drawing.id &&
-      !window.confirm(
-        "Opening will replace the current canvas. Unsaved changes will be lost. Continue?",
-      )
+      !canvasIsSaved
     ) {
-      return;
+      // same warning Excalidraw shows before loading a file over the canvas,
+      // with its "save to disk" / "export image" escape hatches
+      close();
+      const confirmed = await openConfirmModal({
+        title: `Open "${drawing.name}"?`,
+        description: (
+          <>
+            Opening this drawing will{" "}
+            <strong>replace your current canvas</strong>. Save what you have
+            first if you want to keep it.
+          </>
+        ),
+        actionLabel: "Open drawing",
+        color: "warning",
+      });
+      if (!confirmed) {
+        return;
+      }
     }
     setBusy(true);
     setError(null);
@@ -500,35 +532,40 @@ export const ServerDrawingsDialog = ({
       setCurrentDrawing({ id: res.id, name: res.name });
       close();
     } catch (err: any) {
+      excalidrawAPI.setToast({ message: `Couldn't open: ${err.message}` });
       setError(err.message);
     } finally {
       setBusy(false);
     }
   };
 
-  const rename = async (drawing: DrawingMeta) => {
-    const next = window.prompt("Rename drawing", drawing.name)?.trim();
-    if (!next || next === drawing.name) {
+  const rename = async (drawing: DrawingMeta, next: string) => {
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === drawing.name) {
+      setOverlay(null);
       return;
     }
+    setBusy(true);
     try {
       await request(`${API}/${drawing.id}`, {
         method: "PUT",
-        body: JSON.stringify({ name: next }),
+        body: JSON.stringify({ name: trimmed }),
       });
       if (current?.id === drawing.id) {
-        setCurrentDrawing({ id: drawing.id, name: next });
+        setCurrentDrawing({ id: drawing.id, name: trimmed });
       }
+      setOverlay(null);
       refresh();
     } catch (err: any) {
       setError(err.message);
+      setOverlay(null);
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (drawing: DrawingMeta) => {
-    if (!window.confirm(`Delete "${drawing.name}" from the server?`)) {
-      return;
-    }
+    setOverlay(null);
     try {
       await request(`${API}/${drawing.id}`, { method: "DELETE" });
       if (current?.id === drawing.id) {
@@ -540,6 +577,73 @@ export const ServerDrawingsDialog = ({
     }
   };
 
+  // --- secondary views: Excalidraw's own confirm dialog / a small form ------
+
+  if (overlay?.kind === "delete" || overlay?.kind === "overwrite") {
+    const { drawing } = overlay;
+    const isDelete = overlay.kind === "delete";
+    return (
+      <ConfirmDialog
+        title={isDelete ? "Delete drawing" : "Overwrite drawing"}
+        confirmText={isDelete ? "Delete" : "Overwrite"}
+        onConfirm={() => (isDelete ? remove(drawing) : overwrite(drawing))}
+        onCancel={() => setOverlay(null)}
+      >
+        <p>
+          {isDelete ? (
+            <>
+              <strong>{drawing.name}</strong> will be permanently deleted from
+              the server. This can't be undone.
+            </>
+          ) : (
+            <>
+              <strong>{drawing.name}</strong> will be replaced with what's on
+              your canvas now.
+            </>
+          )}
+        </p>
+      </ConfirmDialog>
+    );
+  }
+
+  if (overlay?.kind === "rename") {
+    const { drawing } = overlay;
+    return (
+      <Dialog
+        size="small"
+        title="Rename drawing"
+        onCloseRequest={() => setOverlay(null)}
+      >
+        <div className="ServerDrawings">
+          <TextField
+            label="Name"
+            value={overlay.name}
+            onChange={(value) => setOverlay({ ...overlay, name: value })}
+            fullWidth
+            selectOnRender
+            onKeyDown={(event) =>
+              event.key === "Enter" && rename(drawing, overlay.name)
+            }
+          />
+          <div className="confirm-dialog-buttons">
+            <DialogActionButton
+              label="Cancel"
+              onClick={() => setOverlay(null)}
+            />
+            <DialogActionButton
+              label="Rename"
+              actionType="primary"
+              isLoading={busy}
+              onClick={() => rename(drawing, overlay.name)}
+            />
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
+  // --- main view -------------------------------------------------------------
+
   return (
     <Dialog
       size="regular"
@@ -548,11 +652,11 @@ export const ServerDrawingsDialog = ({
     >
       <div className="ServerDrawings">
         {user && (
-          <div className="ServerDrawings__user">
+          <p className="ServerDrawings__user">
             {user === "local"
               ? "Not signed in: these drawings are shared by everyone who can open this site."
               : `Signed in as ${user}`}
-          </div>
+          </p>
         )}
 
         {mode === "save" && (
@@ -568,27 +672,30 @@ export const ServerDrawingsDialog = ({
             <FilledButton
               size="large"
               label="Save as new"
+              icon={save}
               status={busy ? "loading" : null}
               onClick={saveAsNew}
             />
           </div>
         )}
 
-        {error && <div className="ServerDrawings__error">{error}</div>}
+        {error && <p className="ServerDrawings__error">{error}</p>}
 
         {mode === "save" && drawings && drawings.length > 0 && (
-          <div className="ServerDrawings__hint">
-            …or overwrite an existing drawing:
-          </div>
+          <h4 className="ServerDrawings__heading">
+            Or overwrite an existing drawing
+          </h4>
         )}
 
         {drawings === null && !error && (
-          <div className="ServerDrawings__empty">Loading…</div>
+          <div className="ServerDrawings__loading">
+            <Spinner />
+          </div>
         )}
         {drawings && drawings.length === 0 && mode === "open" && (
-          <div className="ServerDrawings__empty">
+          <p className="ServerDrawings__empty">
             No drawings saved yet. Use “Save to server” from the menu.
-          </div>
+          </p>
         )}
 
         {drawings && drawings.length > 0 && (
@@ -596,40 +703,58 @@ export const ServerDrawingsDialog = ({
             {drawings.map((drawing) => (
               <li
                 key={drawing.id}
-                className={
-                  current?.id === drawing.id
-                    ? "ServerDrawings__item ServerDrawings__item--current"
-                    : "ServerDrawings__item"
-                }
+                className={clsx("ServerDrawings__item", {
+                  "ServerDrawings__item--active": current?.id === drawing.id,
+                })}
               >
                 <button
+                  type="button"
                   className="ServerDrawings__main"
                   disabled={busy}
                   onClick={() =>
-                    mode === "save" ? overwrite(drawing) : open(drawing)
+                    mode === "save"
+                      ? setOverlay({ kind: "overwrite", drawing })
+                      : open(drawing)
                   }
                 >
-                  <span className="ServerDrawings__name">{drawing.name}</span>
-                  <span className="ServerDrawings__meta">
-                    {formatDate(drawing.updatedAt)} · {formatSize(drawing.size)}
-                    {current?.id === drawing.id ? " · open now" : ""}
+                  <span className="ServerDrawings__icon">{LoadIcon}</span>
+                  <span className="ServerDrawings__text">
+                    <span className="ServerDrawings__name">{drawing.name}</span>
+                    <span className="ServerDrawings__meta">
+                      {formatDate(drawing.updatedAt)} ·{" "}
+                      {formatSize(drawing.size)}
+                      {current?.id === drawing.id ? " · open now" : ""}
+                    </span>
                   </span>
                 </button>
-                <button
-                  className="ServerDrawings__action"
-                  title="Rename"
-                  onClick={() => rename(drawing)}
-                >
-                  Rename
-                </button>
-                <button
-                  className="ServerDrawings__action ServerDrawings__action--danger"
-                  title="Delete"
-                  aria-label="Delete"
-                  onClick={() => remove(drawing)}
-                >
-                  {TrashIcon}
-                </button>
+                <div className="ServerDrawings__actions">
+                  <Tooltip label="Rename">
+                    <button
+                      type="button"
+                      className="ServerDrawings__action"
+                      aria-label="Rename"
+                      onClick={() =>
+                        setOverlay({
+                          kind: "rename",
+                          drawing,
+                          name: drawing.name,
+                        })
+                      }
+                    >
+                      {pencilIcon}
+                    </button>
+                  </Tooltip>
+                  <Tooltip label="Delete">
+                    <button
+                      type="button"
+                      className="ServerDrawings__action ServerDrawings__action--danger"
+                      aria-label="Delete"
+                      onClick={() => setOverlay({ kind: "delete", drawing })}
+                    >
+                      {TrashIcon}
+                    </button>
+                  </Tooltip>
+                </div>
               </li>
             ))}
           </ul>
