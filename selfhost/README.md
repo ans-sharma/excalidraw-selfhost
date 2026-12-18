@@ -1,40 +1,301 @@
 # Self-hosted Excalidraw
 
-Runs Excalidraw with live collaboration and server-side storage, with no dependency on excalidraw.com or Firebase.
+Run your own Excalidraw with:
+
+- **Drawings saved on your server**: save, open, rename and delete them from any device, with auto-save
+- **Live collaboration** through your own collaboration server
+- **Share links and images** stored on your server, with no Firebase or excalidraw.com services
+- **Per-user drawings** when the site sits behind a login such as Cloudflare Access with Google
+- **No Excalidraw+ promotions and no third-party analytics**
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Put it on the internet](#put-it-on-the-internet)
+- [Add a login (recommended)](#add-a-login-recommended)
+- [Using the app](#using-the-app)
+- [Data, backups and restore](#data-backups-and-restore)
+- [Updating](#updating)
+- [Configuration reference](#configuration-reference)
+- [Troubleshooting](#troubleshooting)
+- [Storage API](#storage-api)
+
+## How it works
+
+Three containers, run by Docker Compose. Only `web` is published, on `127.0.0.1:3030` by default:
+
+```
+browser ──▶ your proxy / Cloudflare Tunnel ──▶ web (nginx, :3030)
+                                                 ├── /            the Excalidraw app
+                                                 ├── /socket.io/ ─▶ room     (live collaboration)
+                                                 └── /api/       ─▶ storage  (drawings, links, images)
+```
 
 | Container | Role |
 | --- | --- |
-| `web` | nginx: serves the app, proxies `/socket.io/` → `room` and `/api/` → `storage`. Published on `127.0.0.1:3030`. |
-| `room` | `excalidraw/excalidraw-room`: relays live-collaboration messages (stores nothing). |
-| `storage` | `storage/server.mjs`: saved drawings, share links, collab room snapshots and images, on disk in `./data`. |
+| `web` | nginx: serves the built app and forwards `/socket.io/` and `/api/` to the other two. |
+| `room` | [`excalidraw/excalidraw-room`](https://github.com/excalidraw/excalidraw-room): relays collaboration messages. It stores nothing. |
+| `storage` | [`storage/server.mjs`](storage/server.mjs): a small Node server with no dependencies. It keeps everything as files in `selfhost/data/`. |
 
-## Run / update
+## Requirements
+
+- Docker with Compose v2.17 or newer (`docker compose version`)
+- About 4 GB of free RAM while building; very little once it's running (under 100 MB for all three containers)
+- For use from other devices: a domain plus a reverse proxy or a Cloudflare Tunnel that serves it over **https**
+
+## Quick start
 
 ```sh
-cp selfhost/.env.example selfhost/.env   # then set PUBLIC_URL
+git clone https://github.com/ans-sharma/excalidraw-selfhost.git
+cd excalidraw-selfhost
+
+cp selfhost/.env.example selfhost/.env
+# edit selfhost/.env and set PUBLIC_URL to the address you'll open, e.g.
+#   PUBLIC_URL=https://draw.example.com
+# to only try it on this machine, use:
+#   PUBLIC_URL=http://localhost:3030
+
 docker compose -f selfhost/docker-compose.yml up -d --build
 ```
 
-`PUBLIC_URL` (e.g. `https://draw.example.com`) is baked into the app at build time, so rebuild after changing it. Point your reverse proxy or Cloudflare Tunnel at `http://127.0.0.1:3030` (`PORT` in `.env` changes the port).
+The first build takes a few minutes. Then check it:
 
-## Access & users
+```sh
+docker compose -f selfhost/docker-compose.yml ps   # all three should be "Up", web and storage "healthy"
+curl http://127.0.0.1:3030/api/health              # {"ok":true}
+```
 
-The hostname is meant to sit behind Cloudflare Access. The storage server scopes saved drawings by the `Cf-Access-Authenticated-User-Email` header, so each signed-in account has its own drawings. Without Access every visitor shares the `local` user.
+Open `PUBLIC_URL` in your browser. If you used `http://localhost:3030`, it works straight away on this machine.
 
-## Data & backups
+> `PUBLIC_URL` is built into the app, because the browser uses it to reach the collaboration and share-link servers. If you change it, rebuild with the same `up -d --build` command.
 
-Everything persistent is in `selfhost/data/` (git-ignored):
+## Put it on the internet
 
-- `drawings/<user hash>/` – saved drawings (`index.json` + `<id>.excalidraw`)
-- `shareLinks/` – encrypted share-link scenes
-- `scenes/` – encrypted collab room snapshots
-- `files/` – encrypted images for share links and rooms
+Point your domain at `http://127.0.0.1:3030` on the server. The proxy must pass **WebSocket** traffic through, or live collaboration won't connect.
 
-Back up that folder.
+### Option A: Cloudflare Tunnel
+
+Add a rule to your `cloudflared` config, **above** the final catch-all rule:
+
+```yaml
+ingress:
+  - hostname: draw.example.com
+    service: http://localhost:3030
+  # ... your other hostnames ...
+  - service: http_status:404
+```
+
+Then create the DNS record and restart the tunnel:
+
+```sh
+cloudflared tunnel route dns <tunnel-name> draw.example.com
+sudo systemctl restart cloudflared
+```
+
+Cloudflare Tunnel passes WebSockets through without extra settings.
+
+### Option B: Caddy (automatic https)
+
+```
+draw.example.com {
+    reverse_proxy 127.0.0.1:3030
+}
+```
+
+### Option C: nginx
+
+```nginx
+server {
+    server_name draw.example.com;
+    client_max_body_size 100m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3030;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 1h;
+    }
+    # plus your TLS settings (e.g. certbot)
+}
+```
+
+## Add a login (recommended)
+
+> [!WARNING]
+>
+> Without a login, **anyone with the URL** can open, overwrite or delete every saved drawing, and they all share one list.
+
+The storage server reads the signed-in user's email from the `Cf-Access-Authenticated-User-Email` header, which Cloudflare Access adds. With Access in front, each account gets its own private list of drawings.
+
+Set up Cloudflare Access with Google login in the [Zero Trust dashboard](https://one.dash.cloudflare.com/):
+
+1. **Add Google as a login method:** go to **Settings → Authentication → Login methods → Add new → Google**. Enter a Google OAuth client ID and secret. In Google Cloud, the OAuth client's redirect URI must be `https://<your-team>.cloudflareaccess.com/cdn-cgi/access/callback`.
+2. **Protect the hostname:** go to **Access → Applications → Add an application → Self-hosted**.
+   - Domain: `draw.example.com`, with the path left empty
+   - Login method: Google
+   - Policy: **Allow**, with **Include → Emails** set to your address and anyone you want to let in
+3. Open the site: you should get the Google login first.
+
+> [!IMPORTANT]
+>
+> - **Only expose the app through Access.** Keep port 3030 bound to `127.0.0.1`, as it is by default. Anything that can reach port 3030 directly could send a fake email header and open someone else's drawings.
+> - **Collaborators need access too.** Anyone you invite to a live session has to be in the Access policy, or the room link stops at the login page.
+
+## Using the app
+
+### Save and open drawings on the server
+
+Everything is in the **☰ menu** (top left):
+
+| Menu item | What it does |
+| --- | --- |
+| **Open from server…** | Lists your saved drawings, newest first. Click one to open it; use **Rename** or the 🗑 icon to manage it. |
+| **Save to server** | Asks for a name and saves the canvas as a new drawing. |
+| **Save "‹name›"** | Shown once a drawing is open: saves over it straight away. |
+| **Save to server as…** | Saves a copy under a new name, or lets you pick an existing drawing to overwrite. |
+
+The welcome screen also has an **Open from server** shortcut.
+
+### Auto-save
+
+Once a drawing has been saved to or opened from the server, changes save on their own:
+
+- About 2.5 seconds after you stop editing, and again when you close or switch away from the tab
+- The badge at the bottom right shows the drawing's name and its state: **Unsaved changes** → **Saving…** → **Saved just now**. It turns red with **Auto-save failed** if a save doesn't go through; hover over it to see the error.
+- A cleared canvas is never saved over a drawing.
+- If you load something completely different into the canvas, such as a file or a share link, auto-save for the old drawing stops and a message tells you. Your saved drawing is left as it was.
+- If the same drawing is open in two tabs or on two devices, whichever saves last wins.
+- On phones the bottom bar is hidden, so the badge doesn't show, but auto-save still runs.
+
+### Live collaboration
+
+1. Click **Share** (top right) → **Start session**.
+2. Send the link to the people you want to draw with. Everyone in the room sees changes as they happen.
+
+The link contains the room's encryption key after the `#`, and browsers never send that part to the server. So the server only ever relays and stores encrypted data. Snapshots of the room are kept in `data/scenes/`, so people who join later still get the drawing.
+
+To keep a collaborative drawing, use **Save to server** while you're in the session.
+
+### Share a read-only copy
+
+**Share** → **Export to Link** uploads an encrypted copy to your server and gives you a link to it. Anyone who can open the site and has the link can view it and make their own copy.
+
+### Files on your computer
+
+**Open**, **Save to…** and **Export image…** in the menu work as in normal Excalidraw. Your browser also keeps its own copy of the canvas, so reloading the page never loses work.
+
+## Data, backups and restore
+
+Everything persistent is under `selfhost/data/`, which git ignores:
+
+| Path | Contents |
+| --- | --- |
+| `drawings/<user-hash>/` | Saved drawings: `index.json` (names and dates) plus one `<id>.excalidraw` file per drawing. These are **plain JSON, not encrypted**. |
+| `shareLinks/` | Encrypted share-link scenes |
+| `scenes/` | Encrypted collaboration-room snapshots |
+| `files/` | Encrypted images used in share links and rooms |
+
+Each `<user-hash>` is the first 32 characters of the SHA-256 of the user's lowercased email, or of `local` when there's no login:
+
+```sh
+printf '%s' 'you@example.com' | sha256sum | cut -c1-32
+```
+
+**Back up:**
+
+```sh
+tar czf excalidraw-backup-$(date +%F).tgz -C selfhost data
+```
+
+**Restore:**
+
+```sh
+docker compose -f selfhost/docker-compose.yml stop storage
+tar xzf excalidraw-backup-YYYY-MM-DD.tgz -C selfhost
+docker compose -f selfhost/docker-compose.yml start storage
+```
+
+The `.excalidraw` files are normal Excalidraw files. You can also open them directly with **Open** in any Excalidraw.
+
+## Updating
+
+Get this fork's latest changes:
+
+```sh
+git pull
+docker compose -f selfhost/docker-compose.yml up -d --build
+```
+
+Merge in new releases from the official Excalidraw project:
+
+```sh
+git remote add upstream https://github.com/excalidraw/excalidraw.git   # once
+git fetch upstream
+git merge upstream/master
+docker compose -f selfhost/docker-compose.yml up -d --build
+```
+
+Your data in `selfhost/data/` is untouched by updates and rebuilds.
+
+## Configuration reference
+
+`selfhost/.env`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PUBLIC_URL` | _(required)_ | Full address the app is opened at, e.g. `https://draw.example.com`. Built into the app. |
+| `PORT` | `3030` | Port on `127.0.0.1` where `web` is published. |
+
+Storage server, set under `storage: environment:` in `docker-compose.yml`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MAX_BODY_BYTES` | `104857600` (100 MB) | Largest drawing or upload accepted. To raise it, also raise `client_max_body_size` in `nginx.conf`. |
+| `DEFAULT_USER` | `local` | User name for requests without a login header. |
+
+Useful commands:
+
+```sh
+docker compose -f selfhost/docker-compose.yml logs -f            # follow logs
+docker compose -f selfhost/docker-compose.yml restart            # restart everything
+docker compose -f selfhost/docker-compose.yml down               # stop (data is kept)
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `set PUBLIC_URL in selfhost/.env` when starting | Create `selfhost/.env` from `.env.example` and set `PUBLIC_URL`. |
+| "This site can't be reached" / `DNS_PROBE_FINISHED_NXDOMAIN` | The DNS record is missing or still propagating. If you opened the URL before the record existed, your computer may have cached "not found" for up to 30 minutes: flush your DNS cache or wait. |
+| Live collaboration never connects | Your proxy isn't passing WebSockets, or `PUBLIC_URL` doesn't match the address in the browser. Fix the setting and rebuild. |
+| The Open dialog says "Not signed in" | Requests aren't coming through Cloudflare Access, so no email header arrives. Check that the Access application covers the hostname. |
+| **Auto-save failed** / save errors | Check `docker compose ... logs storage`. If you see permission errors on `/data`, the folder must be writable by user id 1000: `sudo chown -R 1000:1000 selfhost/data`. |
+| The page still shows an old version after an update | Hard-reload with Ctrl+Shift+R (Cmd+Shift+R on Mac); the app is cached for offline use. |
+| `web` shows "unhealthy" | `docker compose ... logs web`; the health check calls `http://127.0.0.1` inside the container. |
 
 ## Storage API
 
-- `GET/POST /api/drawings`, `GET/PUT/DELETE /api/drawings/:id` – personal drawings
-- `GET /api/v2/:id`, `POST /api/v2/post/` – share links (json.excalidraw.com compatible)
-- `GET/PUT /api/files/<prefix>/<id>` – binary files
-- `GET/PUT /api/scenes/:roomId` – collab snapshots (optimistic concurrency via `baseRev`)
+All endpoints are under `/api` and return JSON unless noted. Drawings are scoped to the signed-in user.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/health` | Health check |
+| `GET /api/me` | The current user (email or `local`) |
+| `GET /api/drawings` | List your drawings |
+| `POST /api/drawings` | Create one: `{ "name": "...", "scene": { ...excalidraw JSON... } }` |
+| `GET /api/drawings/:id` | Get a drawing together with its scene |
+| `PUT /api/drawings/:id` | Update it: `{ "name"?: "...", "scene"?: {...} }` |
+| `DELETE /api/drawings/:id` | Delete it |
+| `GET /api/v2/:id`, `POST /api/v2/post/` | Share links, in the same format as `json.excalidraw.com` (binary) |
+| `GET/PUT /api/files/<prefix>/<id>` | Encrypted image files (binary) |
+| `GET/PUT /api/scenes/:roomId` | Encrypted collaboration-room snapshots. A `PUT` must send the `baseRev` it was based on and gets `409` if someone saved in between. |
+
+Example, listing your drawings from the command line on the server:
+
+```sh
+curl -s http://127.0.0.1:3030/api/drawings
+```

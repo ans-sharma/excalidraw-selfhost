@@ -6,7 +6,17 @@
 > - **Self-hosted live collaboration**, share links and images, with no Firebase or excalidraw.com services
 > - **No Excalidraw+ promotions and no third-party analytics**
 >
-> Setup: see [`selfhost/README.md`](selfhost/README.md). Everything below is the upstream README.
+> **Quick start** (Docker):
+>
+> ```sh
+> git clone https://github.com/ans-sharma/excalidraw-selfhost.git && cd excalidraw-selfhost
+> cp selfhost/.env.example selfhost/.env   # set PUBLIC_URL, e.g. http://localhost:3030
+> docker compose -f selfhost/docker-compose.yml up -d --build
+> ```
+>
+> 📖 **[Full guide: setup, Cloudflare Tunnel and Google login, using the app, backups and updates](selfhost/README.md)**
+>
+> Everything below is the original Excalidraw README.
 
 <p align="center">
   <a href="https://excalidraw.com" target="_blank" rel="noopener">
