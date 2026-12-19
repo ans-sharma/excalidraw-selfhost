@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { atom, useAtom, useAtomValue, useSetAtom } from "../app-jotai";
+import { collabAPIAtom } from "../collab/Collab";
 
 import "./ServerDrawings.scss";
 
@@ -670,6 +671,7 @@ export const ServerDrawingsDialog = ({
 }) => {
   const [dialog, setDialog] = useAtom(serverDrawingsDialogAtom);
   const [current, setCurrent] = useAtom(currentDrawingAtom);
+  const collabAPI = useAtomValue(collabAPIAtom);
   const [drawings, setDrawings] = useState<DrawingMeta[] | null>(null);
   const [user, setUser] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -766,13 +768,39 @@ export const ServerDrawingsDialog = ({
   };
 
   const open = async (drawing: DrawingMeta) => {
-    // no need to warn when the canvas is already safely saved on the server
-    const canvasIsSaved =
-      !!current && sceneKey(excalidrawAPI) === lastSaved.key;
-    if (
+    // In a live share session the canvas mirrors the room: the room merges
+    // its own elements back into whatever is loaded (by element id), so the
+    // drawing would get mixed with the room's scene and that mix auto-saved
+    // to the server drawing. Leave the room before loading.
+    if (collabAPI?.isCollaborating()) {
+      close();
+      const confirmed = await openConfirmModal({
+        title: `Open "${drawing.name}"?`,
+        description: (
+          <>
+            You are in a <strong>live share session</strong>. Opening this
+            drawing will <strong>end the session</strong> on this device and
+            replace the canvas. The shared room keeps its own copy.
+          </>
+        ),
+        actionLabel: "End session and open",
+        color: "warning",
+      });
+      if (!confirmed) {
+        return;
+      }
+      collabAPI.stopCollaboration(false);
+      // drop the #room=... link so a reload doesn't rejoin the room
+      window.history.pushState(
+        {},
+        document.title,
+        window.location.origin + window.location.pathname,
+      );
+    } else if (
+      // no need to warn when the canvas is already safely saved on the server
+      !(!!current && sceneKey(excalidrawAPI) === lastSaved.key) &&
       excalidrawAPI.getSceneElements().length > 0 &&
-      current?.id !== drawing.id &&
-      !canvasIsSaved
+      current?.id !== drawing.id
     ) {
       // same warning Excalidraw shows before loading a file over the canvas,
       // with its "save to disk" / "export image" escape hatches
